@@ -1,0 +1,167 @@
+#ifndef MAINWINDOW_H
+#define MAINWINDOW_H
+
+#include <QMainWindow>
+#include "pcanmanager.h"
+
+QT_BEGIN_NAMESPACE
+class ModbusRTU;
+struct ModbusResponse;
+namespace Ui {
+class MainWindow;
+}
+
+
+QT_END_NAMESPACE
+
+typedef struct
+{
+    uint64_t cmd:8;  // 前面的CMD
+    uint64_t status:8;  // 故障状态
+    uint64_t P:12;  // 当前位置, 0-4095 对应 0 到满行程
+    uint64_t V:12;  // 当前速度, -2048~2047 单位 0.001 行程/s
+    uint64_t l:12;  // 当前电流, -2048~2047 单位 0.001A
+    uint64_t F:12;  // 指尖触觉值, 0-4095 单位 0.01N
+} MFingerInfo_t;
+
+typedef struct
+{
+    uint32_t L_exp;//预期行程下限
+    uint16_t S_exp;//预期行程
+    uint32_t H_exp;//预期行程上限 2830 1460 1390 1440 1450 1460
+    uint32_t P_exp;//预期脉冲 4095 1228 3530 3412 3412 3470
+    uint32_t L_real;//实际行程下限
+    uint32_t S_real;//实际行程
+    uint32_t H_real;//实际行程上限
+    uint16_t P_real;//实际脉冲
+} Travel_t;
+class MainWindow : public QMainWindow
+{
+    Q_OBJECT
+
+public:
+    MainWindow(QWidget *parent = nullptr);
+    ~MainWindow();
+
+private slots:
+    void on_btnInitialize_clicked();
+    void on_btnUninitialize_clicked();
+    void on_btnSend_clicked();
+    void on_btnClearMessages_clicked();
+    // 删除开始/停止接收的槽函数
+
+    void onMessageReceived(quint32 id, const QByteArray &data, quint64 timestamp);
+    void onErrorOccurred(const QString &error);
+    void onStatusChanged(const QString &status);
+
+    void on_SearchButton_clicked();
+    void sendNextSearchFrame();
+
+    void on_bntExecute2_clicked();
+
+    void on_btnClearFault_clicked();
+
+    void on_btnRestoration_clicked();
+
+    void on_bntExecute1_clicked();
+
+    void on_btnGetData_clicked();
+
+    void on_btnGetTrabel_clicked();
+
+    void on_btnSetTrabel_clicked();
+
+    void on_btnBack_clicked();
+
+    void on_btnSetLow_clicked();
+
+    void on_btnGetData_1_clicked();
+
+    void on_btnBack_1_clicked();
+
+    void on_btnSetLow_1_clicked();
+
+    void refreshSerialPorts();
+
+    void onResponseReceived_RTU(const ModbusResponse &response);
+    void onErrorOccurred_RTU(const QString &error);
+    void onConnectionStatusChanged_RTU(bool connected);
+
+    void on_refreshPortsButton_clicked();
+
+    void on_connectButton_clicked();
+
+    void on_disconnectButton_clicked();
+
+    void on_sendDataButton_clicked();
+
+    void on_clearLogButton_clicked();
+
+    void on_btnGetBSQJNData_clicked(bool checked);
+
+
+private:
+    Ui::MainWindow *ui;
+    PCANManager *m_pcanManager;
+    ModbusRTU *m_modbus;
+
+    int m_rxCount;
+    int m_txCount;
+    QTimer* m_searchTimer;
+    quint32 m_currentSearchId;
+    quint32 m_searchEndId;
+    QByteArray m_searchData;
+    quint32 m_currentTravel = 0; // 当前行程值
+    MFingerInfo_t handInfo[6];//存放电机状态信息
+    Travel_t  travel[6] = {
+        {30, 2742, 0, 4095, 0, 0, 0, 0},    // [0]
+        {100, 1306, 0, 1228, 0, 0, 0, 0},    // [1]
+        {20, 1263, 0, 3570, 0, 0, 0, 0},    // [2]
+        {20, 1306, 0, 3480, 0, 0, 0, 0},    // [3]
+        {20, 1306, 0, 3500, 0, 0, 0, 0},    // [4]
+        {20, 1263, 0, 3535, 0, 0, 0, 0}     // [5]
+    };//存放行程信息
+
+    Travel_t  travel_ant[6] = {
+        {30, 2713, 0, 5125, 0, 0, 0, 0},    // [0]
+        {100, 1241, 0, 1260, 0, 0, 0, 0},    // [1]
+        {20, 1234, 0, 3670, 0, 0, 0, 0},    // [2]
+        {20, 1285, 0, 3515, 0, 0, 0, 0},    // [3]
+        {20, 1285, 0, 3500, 0, 0, 0, 0},    // [4]
+        {20, 1285, 0, 3470, 0, 0, 0, 0}     // [5]
+    };//存放行程信息
+    void setupConnections();
+    void updateButtonStates();
+    void updateCounters();
+    void variabelInit();
+    void parseMFingerInfo(quint32 id,const QByteArray &data);
+    void TravelDataWrit();
+    void setLow();
+
+    //void setupConnections();
+    void setupInitialValues();
+    QStringList getAvailableSerialPorts();
+    void appendLog(const QString &message, bool isError = false);
+
+    // 新增：数据转换函数
+    QByteArray hexStringToByteArray(const QString &hexString);
+    QString byteArrayToHexString(const QByteArray &data);
+
+    QVector<quint16> byteArrayToRegisterVector(const QByteArray &data);
+    QString parseModbusData(const ModbusResponse &response);
+    QString getModbusErrorDescription(quint8 errorCode);
+    QString parse12ChannelData(const ModbusResponse &response);
+
+    void startTimerSend();
+    void stopTimerSend();
+    void sendTimerData();
+    quint16 calculateCRC(const QByteArray &data);
+    bool validateCRC(const QByteArray &data);
+
+    QTimer *m_sendTimer;
+    int m_sendInterval;
+    int m_sendCount;
+
+};
+
+#endif // MAINWINDOW_H
