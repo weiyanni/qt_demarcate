@@ -7,6 +7,8 @@
 #include <QTimer>
 #include <QQueue>
 #include <QVector>
+#include <QMap>
+#include <functional>
 
 // Modbus 功能码
 enum ModbusFunctionCode {
@@ -51,7 +53,7 @@ public:
     bool isConnected() const;
 
     // Modbus 功能
-    bool readHoldingRegisters(quint8 slaveAddress, quint16 startAddress, quint16 quantity, QVector<quint16> &registers);
+    void readHoldingRegisters(quint8 slaveAddress, quint16 startAddress, quint16 quantity,std::function<void(bool, const QVector<quint16>&)> callback);
     bool writeSingleRegister(quint8 slaveAddress, quint16 address, quint16 value);
     bool writeMultipleRegisters(quint8 slaveAddress, quint16 startAddress, const QVector<quint16> &values);
 
@@ -61,6 +63,9 @@ public:
 
     bool sendRawData(const QByteArray &data);
     quint16 calculateCRC(const QByteArray &data);
+    quint16 getNextTransactionId() { return ++m_transactionId; }
+    quint16 getCurrentTransactionId() const { return m_transactionId; }
+    bool sendRequest(const ModbusRequest &request);
 
 private slots:
     void onReadyRead();
@@ -76,17 +81,21 @@ private:
     bool m_waitingForResponse;
     ModbusRequest m_pendingRequest;
 
+
+    QMap<quint16, std::function<void(const ModbusResponse&)>> m_pendingequests;
+
     // CRC 计算
     bool verifyCRC(const QByteArray &data);
 
     // 帧处理
     QByteArray buildRequestFrame(const ModbusRequest &request);
     bool parseResponseFrame(const QByteArray &frame, ModbusResponse &response);
-    bool sendRequest(const ModbusRequest &request);
+
 
     // 数据转换
     QByteArray registerVectorToByteArray(const QVector<quint16> &registers);
     QVector<quint16> byteArrayToRegisterVector(const QByteArray &data);
+    int findCompleteFrame(const QByteArray &data);
 
 signals:
     void responseReceived(const ModbusResponse &response);

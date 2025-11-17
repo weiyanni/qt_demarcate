@@ -15,7 +15,7 @@ MainWindow::MainWindow(QWidget *parent)
     ,m_modbus(new ModbusRTU(this))
     , m_searchTimer(new QTimer(this))
     ,m_sendTimer(new QTimer(this))  // 新增
-    ,m_sendInterval(1000)          // 默认1秒
+    ,m_sendInterval(70)          // 默认70ms
     ,m_sendCount(0)                  // 发送计数
 {
     ui->setupUi(this);
@@ -25,6 +25,7 @@ MainWindow::MainWindow(QWidget *parent)
     setFixedSize(870, 640);
     // 初始化UI状态
     updateButtonStates();
+    update485ButtonStates();
     setupInitialValues();
 
     // 设置文本框只读
@@ -82,16 +83,8 @@ void MainWindow::setupConnections()
     connect(m_modbus, &ModbusRTU::errorOccurred, this, &MainWindow::onErrorOccurred_RTU);
     connect(m_modbus, &ModbusRTU::connectionStatusChanged, this, &MainWindow::onConnectionStatusChanged_RTU);
 
-    connect(m_modbus, &ModbusRTU::rawDataReceived, this, [this](const QByteArray &data) {
-        QString logMessage;
-        if (ui->hexFormatRadio->isChecked()) {
-            logMessage = QString("接收数据 [HEX]: %1").arg(byteArrayToHexString(data));
-        } else {
-            logMessage = QString("接收数据 [TEXT]: %1").arg(QString::fromUtf8(data));
-        }
-        appendLog(logMessage, false);
-    });
 }
+
 
 void MainWindow::updateButtonStates()
 {
@@ -103,6 +96,8 @@ void MainWindow::updateButtonStates()
     ui->groupBox_2->setEnabled(initialized);
     ui->groupBox->setEnabled(initialized);
     ui->groupReceive->setEnabled(initialized);
+    ui->groupBox_10->setEnabled(initialized);
+    ui->groupBox_9->setEnabled(initialized);
 
     ui->btnInitialize->setEnabled(!initialized);
     ui->btnUninitialize->setEnabled(initialized);
@@ -110,14 +105,51 @@ void MainWindow::updateButtonStates()
     ui->label_3->setEnabled(initialized);
     ui->SearchButton->setEnabled(initialized);
     ui->btnClearFault->setEnabled(initialized);
+    ui->repotFeelingrbtn->setEnabled(initialized);
+    ui->stopRepotFeelingrbtn->setEnabled(initialized);
 
     ui->motorIdLineEdit->clear();
 }
+
+void MainWindow::update485ButtonStates()
+{
+     bool initialized =m_modbus->isConnected();
+     ui->groupBox_4->setEnabled(initialized);
+     ui->groupBox_8->setEnabled(initialized);
+     ui->zeroCalibrationbtn->setEnabled(initialized);
+     ui->btnGetBSQJNData->setEnabled(initialized);
+}
+
 void MainWindow::variabelInit()
 {
 
 }
 
+void MainWindow::updataFeelingEdit(quint32 id,uint32_t F)
+{
+    switch (id)
+    {
+    case 1:
+        ui->ID1FEdit->setText(QString::number(F));
+    break;
+    case 2:
+        //ui->ID1FEdit->setText(QString::number(F));
+    break;
+    case 3:
+        ui->ID2FEdit->setText(QString::number(F));
+    break;
+    case 4:
+        ui->ID3FEdit->setText(QString::number(F));
+    break;
+    case 5:
+        ui->ID4FEdit->setText(QString::number(F));
+    break;
+    case 6:
+        ui->ID5FEdit->setText(QString::number(F));
+    break;
+    }
+
+}
 
 void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
 {
@@ -131,6 +163,7 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
 
     // 根据 CMD 的值解析其他字段
     switch (handInfo[id].cmd) {
+        case 0xEE:
         case 0xA0:
         case 0xAA: // 示例 CMD 值，你可以根据实际需求修改
         // 解析 status 字段
@@ -151,8 +184,12 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
            {
                 travel[id].P_real = handInfo[id].P;
            }
+           if(handInfo[id].cmd == 0xEE)
+           {
+                updataFeelingEdit(id+1,handInfo[id].F);
+           }
            qDebug()<<"status"<<handInfo[id].status<<"P"<<handInfo[id].P<<"V"<<handInfo[id].V<<"l"<<handInfo[id].l<<"F"<<handInfo[id].F;
-            break;
+        break;
         case 0xAB:
         travelValue = static_cast<quint8>(data.at(1)) |
                              (static_cast<quint8>(data.at(2)) << 8) |
@@ -199,7 +236,7 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
             travel[id].L_real = travelValue;
         }
         qDebug()<<travel[id].L_real<<"   "<<travelValue;
-        break;
+    break;
         default:
             // 未知 CMD 值，无法解析
             break;
@@ -1097,97 +1134,113 @@ QString MainWindow::getModbusErrorDescription(quint8 errorCode)
     }
 }
 
-QString MainWindow::parse12ChannelData(const ModbusResponse &response)
+void MainWindow::parse12ChannelPressureData(const ModbusResponse &response)
 {
     if (response.functionCode != MODBUS_READ_HOLDING_REGISTERS) {
-        return "不是读取保持寄存器响应";
-    }
-
-    QString analysis = "12通道测量数据解析:\n";
-
-    // 正确的数据结构：
-    // 字节0: 从站地址 (0x01)
-    // 字节1: 功能码 (0x03)
-    // 字节2: 数据长度高
-    // 字节3: 数据长度低
-    // 字节4-51: 12通道数据 (48字节)
-    // 字节52-53: CRC校验 (最后2个字节)
-
-    const int CHANNEL_COUNT = 12;
-    const int BYTES_PER_CHANNEL = 4; // 每通道4字节
-    const int DATA_LENGTH = CHANNEL_COUNT * BYTES_PER_CHANNEL; // 48字节
-    const int CRC_LENGTH = 2; // CRC占2字节
-    const int EXPECTED_LENGTH = 4 + DATA_LENGTH + CRC_LENGTH; // 4字节头 + 48字节数据 + 2字节CRC = 54字节
-
-    if (response.data.length() < EXPECTED_LENGTH) {
-        return QString("❌ 数据长度不足: 收到%1字节，期望%2字节")
-               .arg(response.data.length())
-               .arg(EXPECTED_LENGTH);
-    }
-
-    // 解析数据长度字段 (字节 2-3)
-    quint16 dataLength = (static_cast<quint8>(response.data.at(2)) << 8) |
-                        static_cast<quint8>(response.data.at(3));
-
-    analysis += QString("  📊 数据长度字段: 0x%1 (%2字节)\n")
-               .arg(dataLength, 4, 16, QLatin1Char('0'))
-               .arg(dataLength);
-
-    // 检查数据长度是否匹配 (期望 0x30 = 48字节)
-    if (dataLength != 0x30) {
-        analysis += QString("  ⚠️ 数据长度不匹配: 期望0x30(48字节)，实际0x%1(%2字节)\n")
-                   .arg(dataLength, 4, 16, QLatin1Char('0'))
-                   .arg(dataLength);
-    }
-
-    // 定义特殊值常量
-    const quint32 INVALID_DATA = 0xFFFFFFFF;
-    const quint32 SPECIAL_STATUS = 0xFFFFFFFB;
-
-    // 解析12个通道的测量值 (从第5个字节开始，每通道4字节)
-    analysis += "  📈 通道测量值:\n";
-
-    for (int channel = 0; channel < CHANNEL_COUNT; ++channel) {
-        int byteOffset = 4 + channel * 4; // 字节4开始是数据，每通道4字节
-
-        // 读取4字节的值 (大端序)
-        qint32 value = 0;
-        for (int i = 0; i < 4; ++i) {
-            value = (value << 8) | static_cast<quint8>(response.data.at(byteOffset + i));
+            return;
         }
 
-        // 转换为无符号进行比较
-        quint32 unsignedValue = static_cast<quint32>(value);
-
-        QString status;
-        if (unsignedValue == INVALID_DATA) {
-            status = "❌ 无效数据";
-        } else if (unsignedValue == SPECIAL_STATUS) {
-            status = "⚠️ 特殊状态";
-        } else {
-            status = QString("%1").arg(value);
+        // 检查是否是12通道数据格式
+        if (response.data.length() != 48) {
+            qDebug() << "❌ 不是12通道数据，数据长度:" << response.data.length();
+            return;
         }
 
-        analysis += QString("    通道 %1: %2 (0x%3)\n")
-                   .arg(channel + 1, 2)
-                   .arg(status)
-                   .arg(unsignedValue, 8, 16, QLatin1Char('0'));
+        qDebug() << "🎯 开始解析12通道压力数据";
+
+        const int CHANNEL_COUNT = 12;
+        const int BYTES_PER_CHANNEL = 4;
+
+        QString analysis = "12通道压力传感器数据:\n";
+//        analysis += QString("从站: %1, 数据长度: %2字节\n").arg(response.slaveAddress).arg(response.data.length());
+
+        // 定义特殊值常量
+        const quint32 INVALID_DATA = 0xFFFFFFFF;
+        const quint32 SPECIAL_STATUS = 0xFFFFFFFB;
+
+        // 解析12个通道的测量值
+        for (int channel = 0; channel < CHANNEL_COUNT; ++channel) {
+            int byteOffset = channel * BYTES_PER_CHANNEL;
+
+            if (byteOffset + 4 > response.data.length()) {
+                break;
+            }
+
+            // 读取4字节的值 (大端序)
+            qint32 value = 0;
+            for (int i = 0; i < 4; ++i) {
+                value = (value << 8) | static_cast<quint8>(response.data.at(byteOffset + i));
+            }
+
+            // 转换为无符号进行比较
+            quint32 unsignedValue = static_cast<quint32>(value);
+
+            QString status;
+            QString valueStr;
+
+            if (unsignedValue == INVALID_DATA) {
+                status = "❌ 无效数据";
+                valueStr = "N/A";
+            } else if (unsignedValue == SPECIAL_STATUS) {
+                status = "⚠️ 特殊状态";
+                valueStr = "SPECIAL";
+            } else {
+                status = "✅ 正常数据";
+                valueStr = QString::number(value);
+            }
+
+            analysis += QString("  通道%1: %2 %3\n")
+                       .arg(channel + 1, 2)
+                       .arg(valueStr)
+                       //.arg(unsignedValue, 8, 16, QLatin1Char('0'))
+                       .arg(status);
+
+            // 更新UI显示
+            updatePressureDisplay(channel + 1, value, status);
+        }
+
+        //appendLog(analysis);
+
+        // 在状态栏显示
+        //statusBar()->showMessage(QString("12通道压力数据已更新"), 3000);
+}
+
+void MainWindow::updatePressureDisplay(int channel, qint32 value, const QString &status)
+{
+    switch (channel)
+    {
+    case 1:
+        ui->RID1Edit->setText(QString::number(value));
+    break;
+    case 2:
+        ui->RID2Edit->setText(QString::number(value));
+    break;
+    case 3:
+        ui->RID3Edit->setText(QString::number(value));
+    break;
+    case 4:
+        ui->RID4Edit->setText(QString::number(value));
+    break;
+    case 5:
+        ui->RID5Edit->setText(QString::number(value));
+    break;
+    case 6:
+        ui->LID1Edit->setText(QString::number(value));
+    break;
+    case 7:
+        ui->LID2Edit->setText(QString::number(value));
+    break;
+    case 8:
+        ui->LID3Edit->setText(QString::number(value));
+    break;
+    case 9:
+        ui->LID4Edit->setText(QString::number(value));
+    break;
+    case 10:
+        ui->LID5Edit->setText(QString::number(value));
+    break;
     }
-
-    // CRC校验 (最后2个字节)
-    QByteArray dataWithoutCRC = response.data.left(EXPECTED_LENGTH - 2);
-    quint16 receivedCRC = (static_cast<quint8>(response.data.at(EXPECTED_LENGTH - 2)) << 8) |
-                         static_cast<quint8>(response.data.at(EXPECTED_LENGTH - 1));
-
-    quint16 calculatedCRC = calculateCRC(dataWithoutCRC);
-    bool crcValid = (calculatedCRC == receivedCRC);
-
-    analysis += QString("  🔍 CRC校验: %1 (收到:0x%2, 计算:0x%3)\n")
-               .arg(crcValid ? "✅ 通过" : "❌ 失败")
-               .arg(receivedCRC, 4, 16, QLatin1Char('0'))
-               .arg(calculatedCRC, 4, 16, QLatin1Char('0'));
-
-    return analysis;
+    qDebug() << "压力通道" << channel << ":" << value << "-" << status;
 }
 
 quint16 MainWindow::calculateCRC(const QByteArray &data)
@@ -1220,88 +1273,6 @@ bool MainWindow::validateCRC(const QByteArray &data)
     return calculateCRC(dataWithoutCRC) == receivedCRC;
 }
 
-// 辅助函数：解析 Modbus 数据
-QString MainWindow::parseModbusData(const ModbusResponse &response)
-{
-    QString analysis;
-
-    switch (response.functionCode) {
-    qDebug()<<"functionCode:"<<response.functionCode;
-    case MODBUS_READ_HOLDING_REGISTERS:
-    {
-        qDebug()<<"11111111";
-        // 检查是否是12通道数据格式
-        if (response.data.length() >= 54) { // 最小54字节
-            // 解析数据长度字段
-            quint16 dataLength = (static_cast<quint8>(response.data.at(2)) << 8) |
-                                static_cast<quint8>(response.data.at(3));
-
-            // 检测12通道数据格式 (0x30 = 48字节数据)
-            if (dataLength == 0x30) {
-                return parse12ChannelData(response);
-            }
-        }
-
-        // 普通的保持寄存器读取
-        analysis = "寄存器值: ";
-        QVector<quint16> registers = byteArrayToRegisterVector(response.data);
-        for (int i = 0; i < registers.size(); ++i) {
-            analysis += QString("Reg%1=0x%2(%3) ")
-                       .arg(i)
-                       .arg(registers[i], 4, 16, QLatin1Char('0'))
-                       .arg(registers[i]);
-        }
-        break;
-    }
-    case MODBUS_READ_INPUT_REGISTERS: {
-        analysis = "寄存器值: ";
-        QVector<quint16> registers = byteArrayToRegisterVector(response.data);
-        for (int i = 0; i < registers.size(); ++i) {
-            analysis += QString("Reg%1=0x%2(%3) ")
-                       .arg(i)
-                       .arg(registers[i], 4, 16, QLatin1Char('0'))
-                       .arg(registers[i]);
-        }
-        break;
-    }
-
-    case MODBUS_READ_COILS:
-    case MODBUS_READ_DISCRETE_INPUTS: {
-        analysis = "线圈状态: ";
-        for (int i = 0; i < response.data.length(); ++i) {
-            quint8 byte = static_cast<quint8>(response.data.at(i));
-            for (int bit = 0; bit < 8; ++bit) {
-                bool state = (byte >> bit) & 0x01;
-                analysis += QString("Coil%1=%2 ").arg(i * 8 + bit).arg(state ? "ON" : "OFF");
-            }
-        }
-        break;
-    }
-
-    case MODBUS_WRITE_SINGLE_COIL:
-        analysis = "单线圈写入成功";
-        break;
-
-    case MODBUS_WRITE_SINGLE_REGISTER:
-        analysis = "单寄存器写入成功";
-        break;
-
-    case MODBUS_WRITE_MULTIPLE_COILS:
-        analysis = "多线圈写入成功";
-        break;
-
-    case MODBUS_WRITE_MULTIPLE_REGISTERS:
-        analysis = "多寄存器写入成功";
-        break;
-
-    default:
-        analysis = QString("未知功能码: 0x%1").arg(response.functionCode, 2, 16, QLatin1Char('0'));
-        break;
-    }
-
-    return analysis;
-}
-
 // 辅助函数：字节数组转寄存器数组
 QVector<quint16> MainWindow::byteArrayToRegisterVector(const QByteArray &data)
 {
@@ -1323,37 +1294,33 @@ void MainWindow::onResponseReceived_RTU(const ModbusResponse &response)
 {
     QString timestamp = QDateTime::currentDateTime().toString("hh:mm:ss.zzz");
     QString logMessage;
-    qDebug() << "🎯 onResponseReceived_RTU被调用!";
+
     // 基础信息
-    logMessage = QString("[%1] RTU响应 - 从站: %2, 功能码: 0x%3")
-                .arg(timestamp)
-                .arg(response.slaveAddress)
-                .arg(response.functionCode, 2, 16, QLatin1Char('0'));
+//    logMessage = QString("[%1] RTU响应 - 从站: %2, 功能码: 0x%3")
+//                .arg(timestamp)
+//                .arg(response.slaveAddress)
+//                .arg(response.functionCode, 2, 16, QLatin1Char('0'));
 
-    if (response.isError) {
-        // 错误响应处理
-        logMessage += QString(", 错误码: 0x%1").arg(response.errorCode, 2, 16, QLatin1Char('0'));
-        logMessage = "<font color='red'>" + logMessage + "</font>";
-
-        // 添加错误描述
-        QString errorDescription = getModbusErrorDescription(response.errorCode);
-        logMessage += "<br><font color='red'>错误描述: " + errorDescription + "</font>";
-
-    } else {
-        // 正常响应处理
-        logMessage += QString(", 数据长度: %1 字节").arg(response.data.length());
-        logMessage = "<font color='green'>" + logMessage + "</font>";
-
-        // 根据功能码解析数据
-        QString dataAnalysis = parseModbusData(response);
-        if (!dataAnalysis.isEmpty()) {
-            logMessage += "<br><font color='blue'>" + dataAnalysis + "</font>";
+    switch (response.functionCode)
+    {
+    case MODBUS_READ_HOLDING_REGISTERS:
+        if (response.data.length() == 48)
+        {
+            parse12ChannelPressureData(response);
         }
+        break;
+    case MODBUS_WRITE_SINGLE_COIL:
+    case MODBUS_READ_COILS:
+    case MODBUS_READ_DISCRETE_INPUTS:
+    case MODBUS_READ_INPUT_REGISTERS:
+    case MODBUS_WRITE_SINGLE_REGISTER:
+    case MODBUS_WRITE_MULTIPLE_COILS:
+    case MODBUS_WRITE_MULTIPLE_REGISTERS:
+    break;
     }
-
     // 显示原始数据
-    QString hexData = byteArrayToHexString(response.data);
-    logMessage += "<br><font color='gray'>原始数据: " + hexData + "</font>";
+//    QString hexData = byteArrayToHexString(response.data);
+//    logMessage += "<br><font color='gray'>原始数据: " + hexData + "</font>";
 
     ui->logTextEdit->append(logMessage);
 
@@ -1396,6 +1363,7 @@ void MainWindow::on_connectButton_clicked()
     appendLog(QString("连接: %1, 波特率: %2").arg(portName).arg(baudRate));
 
     if (m_modbus->openPort(portName, baudRate)) {
+        update485ButtonStates();
         appendLog(QString("成功连接到: %1").arg(portName));
     }
 }
@@ -1403,6 +1371,7 @@ void MainWindow::on_connectButton_clicked()
 void MainWindow::on_disconnectButton_clicked()
 {
     m_modbus->closePort();
+    update485ButtonStates();
     appendLog("断开连接");
 }
 
@@ -1527,25 +1496,23 @@ void MainWindow::sendTimerData()
         return;
     }
 
-    // 要发送的数据
-    QByteArray sendData = hexStringToByteArray("01 03 01 F4 00 18 05 CE");
-    if (sendData.isEmpty()) {
-        appendLog("错误: 发送数据格式错误", true);
-        stopTimerSend();
-        return;
-    }
+    // 构建12通道压力数据请求
+    ModbusRequest request;
+    request.slaveAddress = 0x01;  // 从站地址
+    request.functionCode = MODBUS_READ_HOLDING_REGISTERS;
+    request.transactionId = m_modbus->getNextTransactionId();  // 使用公共方法
 
-    // 发送数据
-    if (m_modbus->sendRawData(sendData)) {
+    // 设置要读取的寄存器：起始地址0x01F4(500)，数量0x0018(24个寄存器)
+    request.data.append(static_cast<char>(0x01));  // 起始地址高字节
+    request.data.append(static_cast<char>(0xF4));  // 起始地址低字节
+    request.data.append(static_cast<char>(0x00));  // 数量高字节
+    request.data.append(static_cast<char>(0x18));  // 数量低字节 (24个寄存器 = 48字节数据)
+
+    if (m_modbus->sendRequest(request)) {
         m_sendCount++;
 
-        // 可选：在日志中显示发送信息（避免日志过多）
-//        if (m_sendCount % 10 == 1) { // 每10次显示一次
-//            appendLog(QString("📤 定时发送 #%1: 01 03 01 F4 00 14 c5 cf")
-//                     .arg(m_sendCount));
-//        }
     } else {
-        appendLog("错误: 定时发送失败", true);
+        appendLog("❌ 压力数据请求发送失败", true);
     }
 }
 
@@ -1558,10 +1525,106 @@ void MainWindow::on_btnGetBSQJNData_clicked(bool checked)
     }
     if(checked)
     {
+        ui->zeroCalibrationbtn->setEnabled(false);
         startTimerSend();
     }
     else
     {
+        ui->zeroCalibrationbtn->setEnabled(true);
         stopTimerSend();
+    }
+}
+
+void MainWindow::on_zeroCalibrationbtn_clicked()
+{
+    if (!m_modbus->isConnected()) {
+        appendLog("错误: 连接已断开", true);
+        return;
+    }
+    // 构建零点校准请求
+    ModbusRequest request;
+    request.slaveAddress = 0x01;  // 从站地址
+    request.functionCode = MODBUS_WRITE_SINGLE_COIL;
+    request.transactionId = m_modbus->getNextTransactionId();  // 使用公共方法
+
+    // 设置要读取的寄存器：起始地址0x01F4(500)，数量0x0018(24个寄存器)
+    request.data.append(static_cast<char>(0x00));  // 起始地址高字节
+    request.data.append(static_cast<char>(0x0C));  // 起始地址低字节
+    request.data.append(static_cast<char>(0xFF));  // 数量高字节
+    request.data.append(static_cast<char>(0x00));  // 数量低字节 (24个寄存器 = 48字节数据)
+     if (!m_modbus->sendRequest(request))
+     {
+        qDebug()<<"零点校准失败";
+     }
+}
+
+void MainWindow::on_repotFeelingrbtn_clicked()
+{
+    //设置主动上报
+    QByteArray data;
+    data.append(0xEE);
+    uint16_t value = 0x46;
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    for (quint8 i = 1; i <= 6; i++)
+    {
+        m_pcanManager->sendMessage(i, data);
+    }
+
+}
+
+
+void MainWindow::on_tab2Executebtn_clicked()
+{
+    bool ok;
+    quint32 currentTextHex = ui->tab2ModecomboBox->currentText().toUInt(&ok, 16);
+    //qDebug() << "currentTextHex:" << currentTextHex;
+
+    if (!ok) {
+        qDebug() << "Invalid hex value in tab2ModecomboBox";
+        return;
+    }
+
+    int electricity_num = ui->tab2EleEdit->text().toInt();
+    //qDebug() << "electricity_num:" << electricity_num;
+    // 将32位的currentTextHex分解为两个16位的数据
+    quint8 elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
+    quint8 elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
+
+    QByteArray data;
+    //cmd
+    data.append(currentTextHex);
+    //位置
+    data.append(0xFF);
+    data.append(0x0F);
+    //速度
+    data.append(0xD0);
+    data.append(0x07);
+    //电流
+    data.append(elenum_lowByte);
+    data.append(elenum_highByte);
+
+    // 打印结果
+    qDebug() << "Data:" << data.toHex().toUpper();
+    for (quint8 id = 2; id <= 6; id++)
+    {
+        m_pcanManager->sendMessage(id, data);
+    }
+}
+
+void MainWindow::on_tab2Resetbtn_clicked()
+{
+    on_btnRestoration_clicked();
+}
+
+void MainWindow::on_stopRepotFeelingrbtn_clicked()
+{
+    //设置主动上报
+    QByteArray data;
+    data.append(0xEE);
+    uint16_t value = 0x00;
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    for (quint8 i = 1; i <= 6; i++)
+    {
+        m_pcanManager->sendMessage(i, data);
     }
 }

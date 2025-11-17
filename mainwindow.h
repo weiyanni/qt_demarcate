@@ -99,6 +99,15 @@ private slots:
 
     void on_btnGetBSQJNData_clicked(bool checked);
 
+    void on_zeroCalibrationbtn_clicked();
+
+    void on_repotFeelingrbtn_clicked();
+
+    void on_tab2Executebtn_clicked();
+
+    void on_tab2Resetbtn_clicked();
+
+    void on_stopRepotFeelingrbtn_clicked();
 
 private:
     Ui::MainWindow *ui;
@@ -132,6 +141,7 @@ private:
     };//存放行程信息
     void setupConnections();
     void updateButtonStates();
+    void update485ButtonStates();
     void updateCounters();
     void variabelInit();
     void parseMFingerInfo(quint32 id,const QByteArray &data);
@@ -148,15 +158,16 @@ private:
     QString byteArrayToHexString(const QByteArray &data);
 
     QVector<quint16> byteArrayToRegisterVector(const QByteArray &data);
-    QString parseModbusData(const ModbusResponse &response);
     QString getModbusErrorDescription(quint8 errorCode);
-    QString parse12ChannelData(const ModbusResponse &response);
+    void parse12ChannelPressureData(const ModbusResponse &response);
 
     void startTimerSend();
     void stopTimerSend();
     void sendTimerData();
     quint16 calculateCRC(const QByteArray &data);
     bool validateCRC(const QByteArray &data);
+    void updatePressureDisplay(int channel, qint32 value, const QString &status);
+    void updataFeelingEdit(quint32 id,uint32_t F);
 
     QTimer *m_sendTimer;
     int m_sendInterval;
