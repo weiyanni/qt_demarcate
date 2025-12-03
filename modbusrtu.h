@@ -62,10 +62,14 @@ public:
     int responseTimeout() const { return m_responseTimeout; }
 
     bool sendRawData(const QByteArray &data);
+    // CRC 计算
     quint16 calculateCRC(const QByteArray &data);
+    bool verifyCRC(const QByteArray &data);
     quint16 getNextTransactionId() { return ++m_transactionId; }
     quint16 getCurrentTransactionId() const { return m_transactionId; }
     bool sendRequest(const ModbusRequest &request);
+    // 检查是否有未完成的请求
+    bool isRequestInProgress() const;
 
 private slots:
     void onReadyRead();
@@ -83,9 +87,6 @@ private:
 
 
     QMap<quint16, std::function<void(const ModbusResponse&)>> m_pendingequests;
-
-    // CRC 计算
-    bool verifyCRC(const QByteArray &data);
 
     // 帧处理
     QByteArray buildRequestFrame(const ModbusRequest &request);

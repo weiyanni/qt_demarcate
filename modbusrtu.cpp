@@ -77,7 +77,7 @@ quint16 ModbusRTU::calculateCRC(const QByteArray &data)
 bool ModbusRTU::verifyCRC(const QByteArray &data)
 {
     if (data.length() < 2) {
-        qDebug() << "❌ CRC验证失败: 数据长度不足2字节";
+        qDebug() << " CRC验证失败: 数据长度不足2字节";
         return false;
     }
 
@@ -106,23 +106,24 @@ QByteArray ModbusRTU::buildRequestFrame(const ModbusRequest &request)
     // 修复：CRC小端序，低位在前
     frame.append(static_cast<char>(crc & 0xFF));        // 低位
     frame.append(static_cast<char>((crc >> 8) & 0xFF)); // 高位
+    //frame.append(static_cast<char>(crc & 0xFF));        // 低位
 
     return frame;
 }
 
 bool ModbusRTU::parseResponseFrame(const QByteArray &frame, ModbusResponse &response)
 {
-    qDebug() << "帧长度:" << frame.length();
-    qDebug() << "帧数据:" << frame.toHex();
+//    qDebug() << "帧长度:" << frame.length();
+//    qDebug() << "帧数据:" << frame.toHex();
 
     if (frame.length() < 5) {
-        qDebug() << "❌ 帧长度不足5字节";
+        qDebug() << " 帧长度不足5字节";
         return false;
     }
 
     // 检查CRC
     if (!verifyCRC(frame)) {
-        qDebug() << "❌ CRC校验失败";
+        qDebug() << " CRC校验失败";
         return false;
     }
 
@@ -130,8 +131,8 @@ bool ModbusRTU::parseResponseFrame(const QByteArray &frame, ModbusResponse &resp
     response.slaveAddress = static_cast<quint8>(frame.at(0));
     quint8 functionCode = static_cast<quint8>(frame.at(1));
 
-    qDebug() << "从站地址:" << response.slaveAddress;
-    qDebug() << "功能码: 0x" << QString::number(functionCode, 16).toUpper();
+//    qDebug() << "从站地址:" << response.slaveAddress;
+//    qDebug() << "功能码: 0x" << QString::number(functionCode, 16).toUpper();
 
     if (functionCode & 0x80) {
         // 错误响应
@@ -139,7 +140,7 @@ bool ModbusRTU::parseResponseFrame(const QByteArray &frame, ModbusResponse &resp
         response.functionCode = static_cast<ModbusFunctionCode>(functionCode & 0x7F);
         response.errorCode = static_cast<quint8>(frame.at(2));
         response.data = QByteArray();
-        qDebug() << "❌ 错误响应，错误码: 0x" << QString::number(response.errorCode, 16).toUpper();
+        qDebug() << " 错误响应，错误码: 0x" << QString::number(response.errorCode, 16).toUpper();
     } else {
         // 正常响应
         response.isError = false;
@@ -154,26 +155,26 @@ bool ModbusRTU::parseResponseFrame(const QByteArray &frame, ModbusResponse &resp
             quint16 dataLength = (static_cast<quint8>(frame.at(2)) << 8) |
                                 static_cast<quint8>(frame.at(3));
 
-            qDebug() << "🔍 检测到12通道数据格式，数据长度字段:" << dataLength;
+            //qDebug() << " 检测到12通道数据格式，数据长度字段:" << dataLength;
 
             if (dataLength == 0x30) { // 48字节
                 // 提取48字节的通道数据（从第4字节开始）
                 response.data = frame.mid(4, 48);
-                qDebug() << "✅ 12通道数据解析成功，数据长度:" << response.data.length();
+                //qDebug() << " 12通道数据解析成功，数据长度:" << response.data.length();
             } else {
                 // 其他格式，使用标准Modbus解析
                 response.data = frame.mid(2, frame.length() - 4);
-                qDebug() << "✅ 标准Modbus响应，数据长度:" << response.data.length();
+                //qDebug() << " 标准Modbus响应，数据长度:" << response.data.length();
             }
         } else if (functionCode == MODBUS_READ_HOLDING_REGISTERS && frame.length() == 53) {
             // 特殊处理53字节格式（可能是数据长度字段的处理方式不同）
             // 假设数据从第3字节开始，共48字节
             response.data = frame.mid(3, 48);
-            qDebug() << "✅ 53字节格式12通道数据解析成功，数据长度:" << response.data.length();
+            //qDebug() << " 53字节格式12通道数据解析成功，数据长度:" << response.data.length();
         } else {
             // 标准Modbus格式
             response.data = frame.mid(2, frame.length() - 4);
-            qDebug() << "✅ 正常响应，数据长度:" << response.data.length();
+            //qDebug() << " 正常响应，数据长度:" << response.data.length();
         }
     }
     return true;
@@ -191,18 +192,25 @@ bool ModbusRTU::sendRequest(const ModbusRequest &request)
         return false;
     }
 
+    m_waitingForResponse = true;
     QByteArray frame = buildRequestFrame(request);
     qint64 bytesWritten = m_serial->write(frame);
 
     if (bytesWritten == frame.size()) {
-        m_waitingForResponse = true;
+        m_waitingForResponse = false;
         m_responseTimer->start(m_responseTimeout);
-        qDebug() << "📤 发送请求，设置等待响应: true";
+        //qDebug() << " 发送请求，设置等待响应: true";
         return true;
     } else {
+        m_waitingForResponse = false;
         emit errorOccurred("发送数据失败");
         return false;
     }
+}
+
+bool ModbusRTU::isRequestInProgress() const
+{
+    return m_waitingForResponse;
 }
 
 int ModbusRTU::findCompleteFrame(const QByteArray &data)
@@ -221,7 +229,7 @@ int ModbusRTU::findCompleteFrame(const QByteArray &data)
                             static_cast<quint8>(potentialFrame.at(3));
 
         if (dataLength == 0x30 && verifyCRC(potentialFrame)) {
-            qDebug() << "✅ 找到12通道压力传感器数据帧，长度: 54字节";
+            //qDebug() << " 找到12通道压力传感器数据帧，长度: 54字节";
             return 54;
         }
     }
@@ -231,7 +239,7 @@ int ModbusRTU::findCompleteFrame(const QByteArray &data)
         QByteArray frame = data.left(i);
 
         if (verifyCRC(frame)) {
-            qDebug() << "✅ 找到标准Modbus帧，长度:" << i;
+            //qDebug() << "找到标准Modbus帧，长度:" << i;
             return i;
         }
     }
@@ -241,21 +249,17 @@ int ModbusRTU::findCompleteFrame(const QByteArray &data)
 
 void ModbusRTU::onReadyRead()
 {
+    //QMutexLocker locker(&m_mutex); // 确保线程安全
+
     QByteArray receivedData = m_serial->readAll();
-    emit rawDataReceived(receivedData);
     m_receiveBuffer.append(receivedData);
 
-    // 无论是否在等待响应，都尝试解析有效帧
-    if (m_receiveBuffer.length() >= 5) {
-        qDebug() << "🔹 尝试解析数据帧...";
+    //qDebug() << "🔹 收到数据，当前缓冲区长度:" << m_receiveBuffer.length();
 
-        // 查找可能的完整帧
+    while (m_receiveBuffer.length() >= 5) {
         int frameLength = findCompleteFrame(m_receiveBuffer);
-        qDebug() << "🔹 findCompleteFrame 返回:" << frameLength;
-
         if (frameLength > 0) {
             QByteArray frame = m_receiveBuffer.left(frameLength);
-
             ModbusResponse response;
 
             if (parseResponseFrame(frame, response)) {
@@ -266,21 +270,18 @@ void ModbusRTU::onReadyRead()
                     m_waitingForResponse = false;
                 }
 
-                // 发射信号前添加调试信息
                 emit responseReceived(response);
-
             }
         } else {
-            qDebug() << "❌ 未找到完整帧，frameLength =" << frameLength;
+            //qDebug() << " 未找到完整帧，frameLength =" << frameLength;
 
-            // 显示缓冲区内容帮助调试
-            if (m_receiveBuffer.length() > 0) {
-                qDebug() << "🔍 当前缓冲区内容:" << m_receiveBuffer.toHex();
-                qDebug() << "🔍 缓冲区长度:" << m_receiveBuffer.length();
+            // 如果缓冲区数据无效，清空缓冲区
+            if (!verifyCRC(m_receiveBuffer)) {
+                m_receiveBuffer.clear();
+//                qDebug() << " 缓冲区数据无效，已清空";
             }
+            break;
         }
-    } else {
-        qDebug() << "🔹 数据长度不足，需要至少5字节，当前:" << m_receiveBuffer.length();
     }
 }
 

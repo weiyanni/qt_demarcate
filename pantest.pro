@@ -12,6 +12,9 @@ SOURCES += \
     modbusrtu.cpp \
     pcanmanager.cpp
 
+# 添加数学库
+LIBS += -lm
+
 HEADERS += \
     mainwindow.h \
     modbusrtu.h \

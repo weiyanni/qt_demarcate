@@ -35,6 +35,33 @@ typedef struct
     uint32_t H_real;//实际行程上限
     uint16_t P_real;//实际脉冲
 } Travel_t;
+
+typedef struct
+{
+    uint64_t n1:48;
+    uint64_t n2:48;
+    uint64_t n3:48;
+    uint64_t n4:48;
+    uint64_t n5:48;
+} SN_t;
+
+typedef struct
+{
+    uint64_t n1:48;
+    uint64_t n2:48;
+    uint64_t n3:48;
+    uint64_t n4:48;
+    uint64_t n5:48;
+} Versions_t;
+
+typedef struct
+{
+    float  n0;
+    float  n1;
+    float  n2;
+    float  n3;
+} Coefficient_t;
+
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -42,6 +69,10 @@ class MainWindow : public QMainWindow
 public:
     MainWindow(QWidget *parent = nullptr);
     ~MainWindow();
+    bool exportTravelArrayWithDialog(Travel_t travel[], QWidget *parent = nullptr);
+    void getSN(int ID);
+    void setSN(int ID);
+    void getVersions(int ID);
 
 private slots:
     void on_btnInitialize_clicked();
@@ -109,6 +140,25 @@ private slots:
 
     void on_stopRepotFeelingrbtn_clicked();
 
+    void on_btnSetTrabel1_clicked();
+
+    void on_btnSaveConfig_clicked();
+
+    void on_executebtn_clicked();
+
+    void on_writeCoeffbtn_clicked();
+
+    void on_readCoeffbtn_clicked();
+
+
+    void on_getSNbtn_clicked();
+
+    void on_setSNbtn_clicked();
+
+    void on_grabbtn_clicked();
+
+    void onFTimerTimeout();
+
 private:
     Ui::MainWindow *ui;
     PCANManager *m_pcanManager;
@@ -122,23 +172,47 @@ private:
     QByteArray m_searchData;
     quint32 m_currentTravel = 0; // 当前行程值
     MFingerInfo_t handInfo[6];//存放电机状态信息
+    SN_t SN_t;
+    QString SN;
+    Versions_t Versions_t;
+    QString Versions;
+    Coefficient_t Coefficient;
     Travel_t  travel[6] = {
-        {30, 2742, 0, 4095, 0, 0, 0, 0},    // [0]
-        {100, 1306, 0, 1228, 0, 0, 0, 0},    // [1]
-        {20, 1263, 0, 3570, 0, 0, 0, 0},    // [2]
-        {20, 1306, 0, 3480, 0, 0, 0, 0},    // [3]
-        {20, 1306, 0, 3500, 0, 0, 0, 0},    // [4]
-        {20, 1263, 0, 3535, 0, 0, 0, 0}     // [5]
+        {30, 2742, 0, 2850, 0, 0, 0, 0},    // [0]
+        {20, 1306, 0, 1520, 0, 0, 0, 0},    // [1]
+        {20, 1263, 0, 3670, 0, 0, 0, 0},    // [2]
+        {20, 1306, 0, 3515, 0, 0, 0, 0},    // [3]
+        {20, 1306, 0, 3515, 0, 0, 0, 0},    // [4]
+        {20, 1285, 0, 3600, 0, 0, 0, 0}     // [5]
     };//存放行程信息
 
     Travel_t  travel_ant[6] = {
-        {30, 2713, 0, 5125, 0, 0, 0, 0},    // [0]
-        {100, 1241, 0, 1260, 0, 0, 0, 0},    // [1]
+        {30, 2713, 0, 2850, 0, 0, 0, 0},    // [0]
+        {20, 1241, 0, 1520, 0, 0, 0, 0},    // [1]
         {20, 1234, 0, 3670, 0, 0, 0, 0},    // [2]
-        {20, 1285, 0, 3515, 0, 0, 0, 0},    // [3]
-        {20, 1285, 0, 3500, 0, 0, 0, 0},    // [4]
-        {20, 1285, 0, 3470, 0, 0, 0, 0}     // [5]
+        {20, 1285, 0, 3550, 0, 0, 0, 0},    // [3]
+        {20, 1285, 0, 3550, 0, 0, 0, 0},    // [4]
+        {20, 1285, 0, 3550, 0, 0, 0, 0}     // [5]
     };//存放行程信息
+    QVector<QVector<double>> arrayOffval;
+    QVector<QVector<double>> arrayOfadc;
+    QVector<QVector<double>> arrayOfcoefficient;
+//    QVector<double> adc = {5,370,1300,2150,2850,3150,3600,4700};
+//    QVector<double> fval = {0,3.92,7.84,11.76,14.7,16.66,19.6,23.52};
+    QVector<double> adc1;
+    QVector<double> fval1;
+    QVector<double> adc2;
+    QVector<double> fval2;
+    QVector<double> adc3;
+    QVector<double> fval3;
+    QVector<double> adc4;
+    QVector<double> fval4;
+    QVector<double> adc5;
+    QVector<double> fval5;
+    qint32 BSQJNData[12];
+    QTimer *F_timer;
+    int executeCount;
+    int timerMaxCount = 16;
     void setupConnections();
     void updateButtonStates();
     void update485ButtonStates();
@@ -168,6 +242,11 @@ private:
     bool validateCRC(const QByteArray &data);
     void updatePressureDisplay(int channel, qint32 value, const QString &status);
     void updataFeelingEdit(quint32 id,uint32_t F);
+    void updataCoeffEdit(void);
+    void getPolyfitData();
+    void updataFvalData(void);
+    void clearFvalData(void);
+    void printFvalData(void);
 
     QTimer *m_sendTimer;
     int m_sendInterval;
