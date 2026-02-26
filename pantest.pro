@@ -20,6 +20,8 @@ HEADERS += \
     modbusrtu.h \
     pcanmanager.h
 
+RC_ICONS = Image/hand.ico
+
 FORMS += \
     mainwindow.ui
 
@@ -46,3 +48,8 @@ win32 {
 qnx: target.path = /tmp/$${TARGET}/bin
 else: unix:!android: target.path = /opt/$${TARGET}/bin
 !isEmpty(target.path): INSTALLS += target
+
+RESOURCES += \
+    image.qrc
+
+DISTFILES +=

@@ -1,0 +1,6 @@
+<RCC>
+    <qresource prefix="/">
+        <file>Image/hand.png</file>
+        <file>Image/hand.ico</file>
+    </qresource>
+</RCC>

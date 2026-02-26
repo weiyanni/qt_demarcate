@@ -2,6 +2,8 @@
 #define MAINWINDOW_H
 
 #include <QMainWindow>
+#include <QQueue>
+#include <QPair>
 #include "pcanmanager.h"
 
 QT_BEGIN_NAMESPACE
@@ -56,11 +58,17 @@ typedef struct
 
 typedef struct
 {
-    float  n0;
-    float  n1;
-    float  n2;
-    float  n3;
+    float  coefficient1[4];
+    float  coefficient2[4];
+    float  coefficient3[4];
+    float  coefficient4[4];
+    float  coefficient5[4];
 } Coefficient_t;
+
+enum class Travel {
+    TravelS,
+    TravelL,
+};
 
 class MainWindow : public QMainWindow
 {
@@ -146,11 +154,6 @@ private slots:
 
     void on_executebtn_clicked();
 
-    void on_writeCoeffbtn_clicked();
-
-    void on_readCoeffbtn_clicked();
-
-
     void on_getSNbtn_clicked();
 
     void on_setSNbtn_clicked();
@@ -158,6 +161,26 @@ private slots:
     void on_grabbtn_clicked();
 
     void onFTimerTimeout();
+
+    void on_readCoeffbtn1_clicked();
+
+    void on_readCoeffbtn2_clicked();
+
+    void on_readCoeffbtn3_clicked();
+
+    void on_readCoeffbtn4_clicked();
+
+    void on_readCoeffbtn5_clicked();
+
+    void on_writeCoeffbtn1_clicked();
+
+    void on_writeCoeffbtn2_clicked();
+
+    void on_writeCoeffbtn3_clicked();
+
+    void on_writeCoeffbtn4_clicked();
+
+    void on_writeCoeffbtn5_clicked();
 
 private:
     Ui::MainWindow *ui;
@@ -177,26 +200,27 @@ private:
     Versions_t Versions_t;
     QString Versions;
     Coefficient_t Coefficient;
+    QQueue<QPair<quint32, QByteArray>> m_sendQueue; // 存储待发送的 ID 和数据
+    bool m_isWaitingForResponse = false;           // 标志是否正在等待回复
     Travel_t  travel[6] = {
         {30, 2742, 0, 2850, 0, 0, 0, 0},    // [0]
         {20, 1306, 0, 1520, 0, 0, 0, 0},    // [1]
-        {20, 1263, 0, 3670, 0, 0, 0, 0},    // [2]
-        {20, 1306, 0, 3515, 0, 0, 0, 0},    // [3]
-        {20, 1306, 0, 3515, 0, 0, 0, 0},    // [4]
+        {20, 1263, 0, 3750, 0, 0, 0, 0},    // [2]食指
+        {20, 1306, 0, 3550, 0, 0, 0, 0},    // [3]
+        {20, 1306, 0, 3550, 0, 0, 0, 0},    // [4]
         {20, 1285, 0, 3600, 0, 0, 0, 0}     // [5]
     };//存放行程信息
 
     Travel_t  travel_ant[6] = {
         {30, 2713, 0, 2850, 0, 0, 0, 0},    // [0]
         {20, 1241, 0, 1520, 0, 0, 0, 0},    // [1]
-        {20, 1234, 0, 3670, 0, 0, 0, 0},    // [2]
+        {20, 1234, 0, 3750, 0, 0, 0, 0},    // [2]食指
         {20, 1285, 0, 3550, 0, 0, 0, 0},    // [3]
         {20, 1285, 0, 3550, 0, 0, 0, 0},    // [4]
         {20, 1285, 0, 3550, 0, 0, 0, 0}     // [5]
     };//存放行程信息
     QVector<QVector<double>> arrayOffval;
     QVector<QVector<double>> arrayOfadc;
-    QVector<QVector<double>> arrayOfcoefficient;
 //    QVector<double> adc = {5,370,1300,2150,2850,3150,3600,4700};
 //    QVector<double> fval = {0,3.92,7.84,11.76,14.7,16.66,19.6,23.52};
     QVector<double> adc1;
@@ -242,11 +266,16 @@ private:
     bool validateCRC(const QByteArray &data);
     void updatePressureDisplay(int channel, qint32 value, const QString &status);
     void updataFeelingEdit(quint32 id,uint32_t F);
-    void updataCoeffEdit(void);
     void getPolyfitData();
     void updataFvalData(void);
     void clearFvalData(void);
+    void clearCoefficientData(void);
+    void showCoefficientData(int id);
+    void assignmentCoefficientData(int id,int index,float data);
     void printFvalData(void);
+    void enqueueMessage(quint32 id, const QByteArray &data);
+    void sendNextMessage();
+    void PrintLog(QString message);
 
     QTimer *m_sendTimer;
     int m_sendInterval;
