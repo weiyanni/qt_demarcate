@@ -16,6 +16,18 @@ class MainWindow;
 
 QT_END_NAMESPACE
 
+// 定义电机减速比宏定义
+#define MOTOR_REDUCTION_RATIO_1 21.78
+#define MOTOR_REDUCTION_RATIO_2 6
+#define MOTOR_REDUCTION_RATIO_3 6
+
+#define ANGLE_1 134.9
+#define ANGLE_2 40
+#define ANGLE_3 87
+#define ANGLE_4 90
+#define ANGLE_5 90
+#define ANGLE_6 88.5
+
 typedef struct
 {
     uint64_t cmd:8;  // 前面的CMD
@@ -46,6 +58,13 @@ typedef struct
     uint64_t n4:48;
     uint64_t n5:48;
 } SN_t;
+
+typedef struct
+{
+    uint32_t fingertip;
+    uint32_t fingerPulp;
+    uint32_t add;
+} FData_t;
 
 typedef struct
 {
@@ -182,6 +201,8 @@ private slots:
 
     void on_writeCoeffbtn5_clicked();
 
+    void on_saveCoeffbtn_clicked();
+
 private:
     Ui::MainWindow *ui;
     PCANManager *m_pcanManager;
@@ -196,13 +217,16 @@ private:
     quint32 m_currentTravel = 0; // 当前行程值
     MFingerInfo_t handInfo[6];//存放电机状态信息
     SN_t SN_t;
+    FData_t FData_t[6];
     QString SN;
     Versions_t Versions_t;
     QString Versions;
     Coefficient_t Coefficient;
     QQueue<QPair<quint32, QByteArray>> m_sendQueue; // 存储待发送的 ID 和数据
     bool m_isWaitingForResponse = false;           // 标志是否正在等待回复
+
     Travel_t  travel[6] = {
+    //预期行程下限  预期行程    预期行程上限 预期脉冲 实际行程下限 实际行程   实际行程上限 实际脉冲
         {30, 2742, 0, 2850, 0, 0, 0, 0},    // [0]
         {20, 1306, 0, 1520, 0, 0, 0, 0},    // [1]
         {20, 1263, 0, 3750, 0, 0, 0, 0},    // [2]食指
@@ -211,13 +235,25 @@ private:
         {20, 1285, 0, 3600, 0, 0, 0, 0}     // [5]
     };//存放行程信息
 
+    Travel_t  travel2[6] = {
+    //预期行程下限  预期行程    预期行程上限 预期脉冲 实际行程下限 实际行程   实际行程上限 实际脉冲
+        {30, (int)(130*MOTOR_REDUCTION_RATIO_2), 0, (int)(97/140*4095), 0, 0, 0, 0},    // [0]
+        {20, (int)(60*MOTOR_REDUCTION_RATIO_2), 0, (int)(15/40*4095), 0, 0, 0, 0},    // [1]
+        {20, (int)(58*MOTOR_REDUCTION_RATIO_2), 0, (int)(78/90*4095), 0, 0, 0, 0},    // [2]食指
+        {20, (int)(60*MOTOR_REDUCTION_RATIO_2), 0, (int)(78/90*4095), 0, 0, 0, 0},    // [3]
+        {20, (int)(60*MOTOR_REDUCTION_RATIO_2), 0, (int)(78/90*4095), 0, 0, 0, 0},    // [4]
+        {20, (int)(59*MOTOR_REDUCTION_RATIO_2), 0, (int)(78 / 89.5 * 4095), 0, 0, 0, 0}     // [5]
+    };//存放行程信息
+
     Travel_t  travel_ant[6] = {
+    //预期行程下限  预期行程    预期行程上限 预期脉冲 实际行程下限 实际行程   实际行程上限 实际脉冲
         {30, 2713, 0, 2850, 0, 0, 0, 0},    // [0]
         {20, 1241, 0, 1520, 0, 0, 0, 0},    // [1]
         {20, 1234, 0, 3750, 0, 0, 0, 0},    // [2]食指
         {20, 1285, 0, 3550, 0, 0, 0, 0},    // [3]
         {20, 1285, 0, 3550, 0, 0, 0, 0},    // [4]
         {20, 1285, 0, 3550, 0, 0, 0, 0}     // [5]
+
     };//存放行程信息
     QVector<QVector<double>> arrayOffval;
     QVector<QVector<double>> arrayOfadc;
@@ -233,10 +269,10 @@ private:
     QVector<double> fval4;
     QVector<double> adc5;
     QVector<double> fval5;
-    qint32 BSQJNData[12];
+    double BSQJNData[12];
     QTimer *F_timer;
     int executeCount;
-    int timerMaxCount = 16;
+    int timerMaxCount = 17;
     void setupConnections();
     void updateButtonStates();
     void update485ButtonStates();
@@ -262,9 +298,12 @@ private:
     void startTimerSend();
     void stopTimerSend();
     void sendTimerData();
+    void startTimerFdata();
+    void stopTimerFdata();
+    void sendTimerFData();
     quint16 calculateCRC(const QByteArray &data);
     bool validateCRC(const QByteArray &data);
-    void updatePressureDisplay(int channel, qint32 value, const QString &status);
+    void updatePressureDisplay(int channel, double value, const QString &status);
     void updataFeelingEdit(quint32 id,uint32_t F);
     void getPolyfitData();
     void updataFvalData(void);
@@ -276,8 +315,10 @@ private:
     void enqueueMessage(quint32 id, const QByteArray &data);
     void sendNextMessage();
     void PrintLog(QString message);
+    void PrintLog2(QString message);
 
     QTimer *m_sendTimer;
+    QTimer * m_FdataTimer;
     int m_sendInterval;
     int m_sendCount;
 

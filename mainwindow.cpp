@@ -1,4 +1,4 @@
-#include "mainwindow.h"
+﻿#include "mainwindow.h"
 #include "ui_mainwindow.h"
 #include <QButtonGroup>
 #include <QDateTime>
@@ -17,7 +17,8 @@ MainWindow::MainWindow(QWidget *parent)
     , m_pcanManager(new PCANManager(this))
     ,m_modbus(new ModbusRTU(this))
     , m_searchTimer(new QTimer(this))
-    ,m_sendTimer(new QTimer(this))  // 新增
+    , m_FdataTimer(new QTimer(this))
+    ,m_sendTimer(new QTimer(this))
     ,m_sendInterval(100)          // 默认70ms
     ,m_sendCount(0)                  // 发送计数
 {
@@ -50,6 +51,10 @@ MainWindow::MainWindow(QWidget *parent)
     // 设置获取压力传感器数据定时器
     m_sendTimer->setInterval(m_sendInterval);
     connect(m_sendTimer, &QTimer::timeout, this, &MainWindow::sendTimerData);
+    // 设置获取触觉传感器数据定时器
+    m_FdataTimer->setInterval(100);
+    connect(m_FdataTimer, &QTimer::timeout, this, &MainWindow::sendTimerFData);
+
 
     // 在启动时显示欢迎信息
     PrintLog(QString("[%1] 欢迎使用 0611出厂一致性标定工具")
@@ -208,39 +213,71 @@ void MainWindow::updataFeelingEdit(quint32 id,uint32_t F)
 
 void MainWindow::updataFvalData(void)
 {
+    // 验证CAN ID
+    bool ok;
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
+        return;
+    }
+
+
     if(ui->leftHandCheckBox->isChecked())
     {
-        fval1.append(handInfo[0].F);
-        adc1.append(BSQJNData[0]);
-
-        fval2.append(handInfo[2].F);
-        adc2.append(BSQJNData[1]);
-
-        fval3.append(handInfo[3].F);
-        adc3.append(BSQJNData[2]);
-
-        fval4.append(handInfo[4].F);
-        adc4.append(BSQJNData[3]);
-
-        fval5.append(handInfo[5].F);
-        adc5.append(BSQJNData[4]);
+        switch (id)
+        {
+        case 2:
+            fval1.append(FData_t[0].add);
+            adc1.append(BSQJNData[0]);
+            break;
+        case 3:
+            fval2.append(FData_t[2]. add);
+            adc2.append(BSQJNData[1]);
+            break;
+        case 4:
+            fval3.append(FData_t[3]. add);
+            adc3.append(BSQJNData[2]);
+            break;
+        case 5:
+            fval4.append(FData_t[4]. add);
+            adc4.append(BSQJNData[3]);
+            break;
+        case 6:
+            fval5.append(FData_t[5]. add);
+            adc5.append(BSQJNData[4]);
+            break;
+        default:
+            break;
+        }
     }
     else if(ui->rightHandCheckBox->isChecked())
     {
-        fval1.append(handInfo[0].F);
-        adc1.append(BSQJNData[5]);
-
-        fval2.append(handInfo[2].F);
-        adc2.append(BSQJNData[6]);
-
-        fval3.append(handInfo[3].F);
-        adc3.append(BSQJNData[7]);
-
-        fval4.append(handInfo[4].F);
-        adc4.append(BSQJNData[8]);
-
-        fval5.append(handInfo[5].F);
-        adc5.append(BSQJNData[9]);
+        switch (id)
+        {
+        case 2:
+            fval1.append(FData_t[0]. add);
+            adc1.append(BSQJNData[5]);
+            break;
+        case 3:
+            fval2.append(FData_t[2]. add);
+            adc2.append(BSQJNData[6]);
+            break;
+        case 4:
+            fval3.append(FData_t[3]. add);
+            adc3.append(BSQJNData[7]);
+            break;
+        case 5:
+            fval4.append(FData_t[4]. add);
+            adc4.append(BSQJNData[8]);
+            break;
+        case 6:
+            fval5.append(FData_t[5]. add);
+            adc5.append(BSQJNData[9]);
+            break;
+        default:
+            break;
+        }
     }
 
 }
@@ -383,55 +420,75 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
         case 0xB2:
             if(data[1] == 0)
             {
-                dataSize = data.size() - 2;
+                value = 0; // 必须清零，防止旧数据干扰
+                dataSize = 4; // float固定为4字节，建议直接写4防止数组越界
                 for (int i = 0; i < dataSize; i++)
                 {
                     //小端序
                      value |= static_cast<uint64_t>(static_cast<quint8>(data.at(2 + i))) << (8 * i);
-                     memcpy(&result, &value, sizeof(float));
-                     assignmentCoefficientData(id + 1,0,(float)(result));
                 }
+                memcpy(&result, &value, sizeof(float));
+                assignmentCoefficientData(id + 1,3,(float)(result));
                 qDebug()<<"value:"<<value<<"Coefficient.n0:"<<result;
             }
             else if(data[1] == 1)
             {
-                dataSize = data.size() - 2;
+                value = 0; // 必须清零，防止旧数据干扰
+                dataSize = 4; // float固定为4字节，建议直接写4防止数组越界
                 for (int i = 0; i < dataSize; i++)
                 {
                     value |= static_cast<uint64_t>(static_cast<quint8>(data.at(2 + i))) << (8 * i);
-                    memcpy(&result, &value, sizeof(float));
-                    assignmentCoefficientData(id + 1,1,result);
                 }
+                memcpy(&result, &value, sizeof(float));
+                assignmentCoefficientData(id + 1,2,result);
+
                 qDebug()<<"value:"<<value<<"Coefficient.n1:"<<result;
             }
             else if(data[1] == 2)
             {
-                dataSize = data.size() - 2;
+                value = 0; // 必须清零，防止旧数据干扰
+                dataSize = 4; // float固定为4字节，建议直接写4防止数组越界
                 for (int i = 0; i < dataSize; i++)
                 {
                     value |= static_cast<uint64_t>(static_cast<quint8>(data.at(2 + i))) << (8 * i);
-                    memcpy(&result, &value, sizeof(float));
-                    assignmentCoefficientData(id + 1,2,result);
+
                 }
+                memcpy(&result, &value, sizeof(float));
+                assignmentCoefficientData(id + 1,1,result);
+
                 qDebug()<<"value:"<<value<<"Coefficient.n2:"<<result;
             }
             else if(data[1] == 3)
             {
-                dataSize = data.size() - 2;
+                value = 0; // 必须清零，防止旧数据干扰
+                dataSize = 4; // float固定为4字节，建议直接写4防止数组越界
                 for (int i = 0; i < dataSize; i++)
                 {
                     value |= static_cast<uint64_t>(static_cast<quint8>(data.at(2 + i))) << (8 * i);
-                    memcpy(&result, &value, sizeof(float));
-                    assignmentCoefficientData(id + 1,3,result);
                 }
+                memcpy(&result, &value, sizeof(float));
+                assignmentCoefficientData(id + 1,0,result);
+
                 qDebug()<<"value:"<<value<<"Coefficient.n3:"<<result;
                 showCoefficientData(id + 1);
             }
         break;
+        case 0xB6:
+            if(data[1] == 0)
+            {
+                FData_t[id].fingertip   = static_cast<quint8>(data.at(2)) | (static_cast<quint8>(data.at(3)) << 8);
+                FData_t[id].fingerPulp  = static_cast<quint8>(data.at(4)) | (static_cast<quint8>(data.at(5)) << 8);
+                FData_t[id].add         = static_cast<quint8>(data.at(6)) | (static_cast<quint8>(data.at(7)) << 8);
+
+//                qDebug() << "合力："<<FData_t[id]. add;
+               updataFeelingEdit(id+1,FData_t[id]. add);
+            }
+
+        break;
         case 0xEE:
         case 0xA0:
         case 0xA1:
-        case 0xAA: // 示例 CMD 值，你可以根据实际需求修改
+        case 0xAA:
         {
         // 解析 status 字段
            handInfo[id].status = (data[1]) & 0xFF;
@@ -449,11 +506,18 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
            }
            else
            {
-                travel[id].P_real = handInfo[id].P;
-           }
-           if(handInfo[id].cmd == 0xEE)
-           {
-                updataFeelingEdit(id+1,handInfo[id].F);
+               switch (ui->Reduction_ratio_comboBox->currentIndex())
+               {
+                   case 0:
+                       travel[id].P_real = handInfo[id].P;
+                       break;
+                   case 1:
+                       travel2[id].P_real = handInfo[id].P;
+                       break;
+                   default:
+                       break;
+               }
+
            }
 
            qDebug()<<"status"<<handInfo[id].status<<"P"<<handInfo[id].P<<"V"<<handInfo[id].V<<"l"<<handInfo[id].l<<"F"<<handInfo[id].F;
@@ -475,8 +539,17 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
         }
         else
         {
-            travel[id].S_real = travelValue;
-            qDebug()<<"travel["<<id<<"].S_real"<<travel[id].S_real<<"   "<<travelValue;
+            switch (ui->Reduction_ratio_comboBox->currentIndex())
+            {
+                case 0:
+                    travel[id].S_real = travelValue;
+                    break;
+                case 1:
+                    travel2[id].S_real = travelValue;
+                    break;
+                default:
+                    break;
+            }
         }
         break;
         case 0xAE:
@@ -491,8 +564,17 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
         }
         else
         {
-            travel[id].H_real = travelValue;
-            qDebug()<<"travel["<<id<<"].H_real"<<travel[id].H_real<<"   "<<travelValue;
+            switch (ui->Reduction_ratio_comboBox->currentIndex())
+            {
+                case 0:
+                    travel[id].H_real = travelValue;
+                    break;
+                case 1:
+                    travel2[id].H_real = travelValue;
+                    break;
+                default:
+                    break;
+            }
         }
         break;
         case 0xB0:
@@ -503,14 +585,21 @@ void MainWindow::parseMFingerInfo(quint32 id,const QByteArray &data)
         if(ui->checkBox_ant->isChecked())
         {
             travel_ant[id].L_real = travelValue;
-            qDebug()<<"travel_ant["<<id<<"].L_real"<<travel_ant[id].L_real<<"   "<<travelValue;
         }
         else
         {
-            travel[id].L_real = travelValue;
-            qDebug()<<"travel["<<id<<"].L_real"<<travel[id].L_real<<"   "<<travelValue;
+            switch (ui->Reduction_ratio_comboBox->currentIndex())
+            {
+                case 0:
+                    travel[id].L_real = travelValue;
+                    break;
+                case 1:
+                    travel2[id].L_real = travelValue;
+                    break;
+                default:
+                    break;
+            }
         }
-
         break;
         case 0xE6:
         if(data[1] == 0)
@@ -706,6 +795,15 @@ void MainWindow::PrintLog(QString message)
 
     // 自动滚动到底部
     QScrollBar *scrollbar = ui->textMessages->verticalScrollBar();
+    scrollbar->setValue(scrollbar->maximum());
+}
+
+void MainWindow::PrintLog2(QString message)
+{
+    ui->logTextEdit->append(message);
+
+    // 自动滚动到底部
+    QScrollBar *scrollbar = ui->logTextEdit->verticalScrollBar();
     scrollbar->setValue(scrollbar->maximum());
 }
 
@@ -993,6 +1091,7 @@ void MainWindow::on_btnGetData_clicked()
     //QTimer::singleShot(1500, this, &MainWindow::on_btnRestoration_clicked);
 }
 
+//读取行程
 void MainWindow::on_btnGetTrabel_clicked()
 {
     QByteArray data;
@@ -1122,60 +1221,124 @@ void MainWindow::TravelDataWrit()
     }
     else
     {
-        ui->edit_maxTravel1->setText(QString::number(travel[0].H_real));
-        ui->edit_maxTravel2->setText(QString::number(travel[1].H_real));
-        ui->edit_maxTravel3->setText(QString::number(travel[2].H_real));
-        ui->edit_maxTravel4->setText(QString::number(travel[3].H_real));
-        ui->edit_maxTravel5->setText(QString::number(travel[4].H_real));
-        ui->edit_maxTravel6->setText(QString::number(travel[5].H_real));
+        switch (ui->Reduction_ratio_comboBox->currentIndex())
+        {
+            case 0:
+                ui->edit_maxTravel1->setText(QString::number(travel[0].H_real));
+                ui->edit_maxTravel2->setText(QString::number(travel[1].H_real));
+                ui->edit_maxTravel3->setText(QString::number(travel[2].H_real));
+                ui->edit_maxTravel4->setText(QString::number(travel[3].H_real));
+                ui->edit_maxTravel5->setText(QString::number(travel[4].H_real));
+                ui->edit_maxTravel6->setText(QString::number(travel[5].H_real));
 
-        style = selectColor(Travel::TravelS,travel[0].S_real,travel[0].S_exp);
-        ui->edit_Travel1->setStyleSheet(style);
-        ui->edit_Travel1->setText(QString::number(travel[0].S_real));
+                style = selectColor(Travel::TravelS,travel[0].S_real,travel[0].S_exp);
+                ui->edit_Travel1->setStyleSheet(style);
+                ui->edit_Travel1->setText(QString::number(travel[0].S_real));
 
-        style = selectColor(Travel::TravelS,travel[1].S_real,travel[1].S_exp);
-        ui->edit_Travel2->setStyleSheet(style);
-        ui->edit_Travel2->setText(QString::number(travel[1].S_real));
+                style = selectColor(Travel::TravelS,travel[1].S_real,travel[1].S_exp);
+                ui->edit_Travel2->setStyleSheet(style);
+                ui->edit_Travel2->setText(QString::number(travel[1].S_real));
 
-        style = selectColor(Travel::TravelS,travel[2].S_real,travel[2].S_exp);
-        ui->edit_Travel3->setStyleSheet(style);
-        ui->edit_Travel3->setText(QString::number(travel[2].S_real));
+                style = selectColor(Travel::TravelS,travel[2].S_real,travel[2].S_exp);
+                ui->edit_Travel3->setStyleSheet(style);
+                ui->edit_Travel3->setText(QString::number(travel[2].S_real));
 
-        style = selectColor(Travel::TravelS,travel[3].S_real,travel[3].S_exp);
-        ui->edit_Travel4->setStyleSheet(style);
-        ui->edit_Travel4->setText(QString::number(travel[3].S_real));
+                style = selectColor(Travel::TravelS,travel[3].S_real,travel[3].S_exp);
+                ui->edit_Travel4->setStyleSheet(style);
+                ui->edit_Travel4->setText(QString::number(travel[3].S_real));
 
-        style = selectColor(Travel::TravelS,travel[4].S_real,travel[4].S_exp);
-        ui->edit_Travel5->setStyleSheet(style);
-        ui->edit_Travel5->setText(QString::number(travel[4].S_real));
+                style = selectColor(Travel::TravelS,travel[4].S_real,travel[4].S_exp);
+                ui->edit_Travel5->setStyleSheet(style);
+                ui->edit_Travel5->setText(QString::number(travel[4].S_real));
 
-        style = selectColor(Travel::TravelS,travel[5].S_real,travel[5].S_exp);
-        ui->edit_Travel6->setStyleSheet(style);
-        ui->edit_Travel6->setText(QString::number(travel[5].S_real));
+                style = selectColor(Travel::TravelS,travel[5].S_real,travel[5].S_exp);
+                ui->edit_Travel6->setStyleSheet(style);
+                ui->edit_Travel6->setText(QString::number(travel[5].S_real));
 
-        style = selectColor(Travel::TravelL,travel[0].L_real,100);
-        ui->edit_minTravel1->setStyleSheet(style);
-        ui->edit_minTravel1->setText(QString::number(travel[0].L_real));
+                style = selectColor(Travel::TravelL,travel[0].L_real,100);
+                ui->edit_minTravel1->setStyleSheet(style);
+                ui->edit_minTravel1->setText(QString::number(travel[0].L_real));
 
-        style = selectColor(Travel::TravelL,travel[1].L_real,200);
-        ui->edit_minTravel2->setStyleSheet(style);
-        ui->edit_minTravel2->setText(QString::number(travel[1].L_real));
+                style = selectColor(Travel::TravelL,travel[1].L_real,200);
+                ui->edit_minTravel2->setStyleSheet(style);
+                ui->edit_minTravel2->setText(QString::number(travel[1].L_real));
 
-        style = selectColor(Travel::TravelL,travel[2].L_real,200);
-        ui->edit_minTravel3->setStyleSheet(style);
-        ui->edit_minTravel3->setText(QString::number(travel[2].L_real));
+                style = selectColor(Travel::TravelL,travel[2].L_real,200);
+                ui->edit_minTravel3->setStyleSheet(style);
+                ui->edit_minTravel3->setText(QString::number(travel[2].L_real));
 
-        style = selectColor(Travel::TravelL,travel[3].L_real,200);
-        ui->edit_minTravel4->setStyleSheet(style);
-        ui->edit_minTravel4->setText(QString::number(travel[3].L_real));
+                style = selectColor(Travel::TravelL,travel[3].L_real,200);
+                ui->edit_minTravel4->setStyleSheet(style);
+                ui->edit_minTravel4->setText(QString::number(travel[3].L_real));
 
-        style = selectColor(Travel::TravelL,travel[4].L_real,200);
-        ui->edit_minTravel5->setStyleSheet(style);
-        ui->edit_minTravel5->setText(QString::number(travel[4].L_real));
+                style = selectColor(Travel::TravelL,travel[4].L_real,200);
+                ui->edit_minTravel5->setStyleSheet(style);
+                ui->edit_minTravel5->setText(QString::number(travel[4].L_real));
 
-        style = selectColor(Travel::TravelL,travel[5].L_real,200);
-        ui->edit_minTravel6->setStyleSheet(style);
-        ui->edit_minTravel6->setText(QString::number(travel[5].L_real));
+                style = selectColor(Travel::TravelL,travel[5].L_real,200);
+                ui->edit_minTravel6->setStyleSheet(style);
+                ui->edit_minTravel6->setText(QString::number(travel[5].L_real));
+                break;
+            case 1:
+                ui->edit_maxTravel1->setText(QString::number(travel2[0].H_real));
+                ui->edit_maxTravel2->setText(QString::number(travel2[1].H_real));
+                ui->edit_maxTravel3->setText(QString::number(travel2[2].H_real));
+                ui->edit_maxTravel4->setText(QString::number(travel2[3].H_real));
+                ui->edit_maxTravel5->setText(QString::number(travel2[4].H_real));
+                ui->edit_maxTravel6->setText(QString::number(travel2[5].H_real));
+
+                style = selectColor(Travel::TravelS,travel2[0].S_real,travel2[0].S_exp);
+                ui->edit_Travel1->setStyleSheet(style);
+                ui->edit_Travel1->setText(QString::number(travel2[0].S_real));
+
+                style = selectColor(Travel::TravelS,travel2[1].S_real,travel2[1].S_exp);
+                ui->edit_Travel2->setStyleSheet(style);
+                ui->edit_Travel2->setText(QString::number(travel2[1].S_real));
+
+                style = selectColor(Travel::TravelS,travel2[2].S_real,travel2[2].S_exp);
+                ui->edit_Travel3->setStyleSheet(style);
+                ui->edit_Travel3->setText(QString::number(travel2[2].S_real));
+
+                style = selectColor(Travel::TravelS,travel2[3].S_real,travel2[3].S_exp);
+                ui->edit_Travel4->setStyleSheet(style);
+                ui->edit_Travel4->setText(QString::number(travel2[3].S_real));
+
+                style = selectColor(Travel::TravelS,travel2[4].S_real,travel2[4].S_exp);
+                ui->edit_Travel5->setStyleSheet(style);
+                ui->edit_Travel5->setText(QString::number(travel2[4].S_real));
+
+                style = selectColor(Travel::TravelS,travel2[5].S_real,travel2[5].S_exp);
+                ui->edit_Travel6->setStyleSheet(style);
+                ui->edit_Travel6->setText(QString::number(travel2[5].S_real));
+
+                style = selectColor(Travel::TravelL,travel2[0].L_real,100);
+                ui->edit_minTravel1->setStyleSheet(style);
+                ui->edit_minTravel1->setText(QString::number(travel2[0].L_real));
+
+                style = selectColor(Travel::TravelL,travel2[1].L_real,200);
+                ui->edit_minTravel2->setStyleSheet(style);
+                ui->edit_minTravel2->setText(QString::number(travel2[1].L_real));
+
+                style = selectColor(Travel::TravelL,travel2[2].L_real,200);
+                ui->edit_minTravel3->setStyleSheet(style);
+                ui->edit_minTravel3->setText(QString::number(travel2[2].L_real));
+
+                style = selectColor(Travel::TravelL,travel2[3].L_real,200);
+                ui->edit_minTravel4->setStyleSheet(style);
+                ui->edit_minTravel4->setText(QString::number(travel2[3].L_real));
+
+                style = selectColor(Travel::TravelL,travel2[4].L_real,200);
+                ui->edit_minTravel5->setStyleSheet(style);
+                ui->edit_minTravel5->setText(QString::number(travel2[4].L_real));
+
+                style = selectColor(Travel::TravelL,travel2[5].L_real,200);
+                ui->edit_minTravel6->setStyleSheet(style);
+                ui->edit_minTravel6->setText(QString::number(travel2[5].L_real));
+                break;
+            default:
+                break;
+        }
+
     }
 
 }
@@ -1223,41 +1386,86 @@ void MainWindow::on_btnSetTrabel_clicked()
     }
     else
     {
-        for (quint8 i = 0; i <= 5; i++)
+        switch (ui->Reduction_ratio_comboBox->currentIndex())
         {
-            if(i == 1)
-                continue;
-            QByteArray data;
-            data.append(0xB1);  // 命令字
+            case 0:
+                for (quint8 i = 0; i <= 5; i++)
+                {
+                    if(i == 1)
+                        continue;
+                    QByteArray data;
+                    data.append(0xB1);  // 命令字
 
-            // 直接内存拷贝，保持原始字节顺序
-            uint32_t value = travel[i].L_exp;
-            data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+                    // 直接内存拷贝，保持原始字节顺序
+                    uint32_t value = travel[i].L_exp;
+                    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
 
-            qDebug() << "travel[" << i << "].L_exp =" << travel[i].L_exp;
-            enqueueMessage(i + 1, data);
-            qDebug() << "send:" << data.toHex();
-            QThread::msleep(2);
+                    qDebug() << "travel[" << i << "].L_exp =" << travel[i].L_exp;
+                    enqueueMessage(i + 1, data);
+                    qDebug() << "send:" << data.toHex();
+                    QThread::msleep(2);
+                }
+
+                QThread::msleep(10);//100ms
+
+                for (quint8 i = 0; i <= 5; i++)
+                {
+                    if(i == 1)
+                        continue;
+                    QByteArray data;
+                    data.append(0xAC);  // 命令字
+
+                    // 直接内存拷贝，保持原始字节顺序
+                    uint32_t value = travel[i].S_exp;
+                    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+
+                    qDebug() << "travel[" << i << "].S_exp =" << travel[i].S_exp;
+                    enqueueMessage(i + 1, data);
+                    qDebug() << "send:" << data.toHex();
+                    QThread::msleep(2);
+                }
+                break;
+            case 1:
+                for (quint8 i = 0; i <= 5; i++)
+                {
+                    if(i == 1)
+                        continue;
+                    QByteArray data;
+                    data.append(0xB1);  // 命令字
+
+                    // 直接内存拷贝，保持原始字节顺序
+                    uint32_t value = travel2[i].L_exp;
+                    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+
+                    qDebug() << "travel[" << i << "].L_exp =" << travel2[i].L_exp;
+                    enqueueMessage(i + 1, data);
+                    qDebug() << "send:" << data.toHex();
+                    QThread::msleep(2);
+                }
+
+                QThread::msleep(10);//100ms
+
+                for (quint8 i = 0; i <= 5; i++)
+                {
+                    if(i == 1)
+                        continue;
+                    QByteArray data;
+                    data.append(0xAC);  // 命令字
+
+                    // 直接内存拷贝，保持原始字节顺序
+                    uint32_t value = travel2[i].S_exp;
+                    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+
+                    qDebug() << "travel[" << i << "].S_exp =" << travel2[i].S_exp;
+                    enqueueMessage(i + 1, data);
+                    qDebug() << "send:" << data.toHex();
+                    QThread::msleep(2);
+                }
+                break;
+            default:
+                break;
         }
 
-        QThread::msleep(10);//100ms
-
-        for (quint8 i = 0; i <= 5; i++)
-        {
-            if(i == 1)
-                continue;
-            QByteArray data;
-            data.append(0xAC);  // 命令字
-
-            // 直接内存拷贝，保持原始字节顺序
-            uint32_t value = travel[i].S_exp;
-            data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-            qDebug() << "travel[" << i << "].S_exp =" << travel[i].S_exp;
-            enqueueMessage(i + 1, data);
-            qDebug() << "send:" << data.toHex();
-            QThread::msleep(2);
-        }
     }
 
 }
@@ -1275,147 +1483,104 @@ void MainWindow::on_btnBack_clicked()
 {
     int16_t back_diff = 0;
     QString message;
-    if(ui->checkBox_ant->isChecked())
+    for (quint8 id = 1; id <= 6; id++)
     {
-        // 打印结果
-        //qDebug() << "Data:" << data.toHex().toUpper();
-        for (quint8 id = 1; id <= 6; id++)
-        {
-            if(id == 2)
-                continue;
-            QByteArray data;
-            //cmd
-            data.append(0xAA);
+        if(id == 2)
+            continue;
+        QByteArray data;
+        //cmd
+        data.append(0xAA);
 
+        if(ui->checkBox_ant->isChecked())
+        {
             //位置
             back_diff = travel_ant[id-1].P_real - travel_ant[id-1].P_exp;
-            if(ui->rubberCheckBox->isChecked() && id != 1)
-            {
-                back_diff += 400;
-            }
-            if(back_diff < 0)
-                back_diff = 0;
-            message += QString("[%1] 电机位置： %2\n")
-                             .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                             .arg(QString::number(back_diff));
-            data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-
-            //速度
-            data.append(0xD0);
-            data.append(0x07);
-            //电流
-            data.append(0x08);
-            data.append(0x3E);
-
-            enqueueMessage(id, data);
-            qDebug() << "back_diff:" << back_diff<< "P_real:" << travel_ant[id-1].P_real<< "P_exp:" << travel_ant[id-1].P_exp;
         }
-    }
-    else
-    {
-        // 打印结果
-        //qDebug() << "Data:" << data.toHex().toUpper();
-        for (quint8 id = 1; id <= 6; id++)
+        else
         {
-            if(id == 2)
-                continue;
-            QByteArray data;
-            //cmd
-            data.append(0xAA);
-
-            //位置
-            back_diff = travel[id-1].P_real - travel[id-1].P_exp;
-            if(ui->rubberCheckBox->isChecked() && id != 1)
+            switch (ui->Reduction_ratio_comboBox->currentIndex())
             {
-                back_diff += 400;
+                case 0:
+                    back_diff = travel[id-1].P_real - travel[id-1].P_exp;
+                    break;
+                case 1:
+                    back_diff = travel2[id-1].P_real - travel2[id-1].P_exp;
+                    break;
+                default:
+                    break;
             }
-            if(back_diff < 0)
-                back_diff = 0;
-            message += QString("[%1] 电机位置： %2\n")
-                             .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                             .arg(QString::number(back_diff));
-            data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-
-            //速度
-            data.append(0xD0);
-            data.append(0x07);
-            //电流
-            data.append(0x08);
-            data.append(0x3E);
-
-            enqueueMessage(id, data);
-            qDebug() << "back_diff:" << back_diff<< "P_real:" << travel[id-1].P_real<< "P_exp:" << travel[id-1].P_exp;
         }
+        if(ui->rubberCheckBox->isChecked() && id != 1)
+        {
+            back_diff += 400;
+        }
+        if(back_diff < 0)
+            back_diff = 0;
+        message += QString("[%1] 电机位置： %2\n")
+                         .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
+                         .arg(QString::number(back_diff));
+        data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
+
+        //速度
+        data.append(0xD0);
+        data.append(0x07);
+        //电流
+        data.append(0x08);
+        data.append(0x3E);
+
+        enqueueMessage(id, data);
+        qDebug() << "back_diff:" << back_diff<< "P_real:" << travel_ant[id-1].P_real<< "P_exp:" << travel_ant[id-1].P_exp;
     }
     PrintLog(message);
-    //QTimer::singleShot(1500, this, &MainWindow::setLow);
 }
 
 void MainWindow::on_btnSetLow_clicked()
 {
-    if(ui->checkBox_ant->isChecked())
+    //设置下限
+    QByteArray data;
+    data.append(0xB9);
+    for (quint8 i = 1; i <= 6; i++)
     {
-        //设置下限
-        QByteArray data;
-        data.append(0xB9);
-        for (quint8 i = 1; i <= 6; i++)
-        {
-            if(i == 2)
-                continue;
-            enqueueMessage(i, data);
-            qDebug() << "send:" << data.toHex();
-        }
-
-        QThread::msleep(300);//100ms
-
-        //设置行程
-        for (quint8 i = 0; i <= 5; i++)
-        {
-            if(i == 1)
-                continue;
-            QByteArray data;
-            data.append(0xAC);  // 命令字
-
-            // 直接内存拷贝，保持原始字节顺序
-            uint32_t value = travel_ant[i].S_exp;
-            data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-            qDebug() << "travel_ant[" << i << "].S_exp =" << travel_ant[i].S_exp;
-            enqueueMessage(i + 1, data);
-            qDebug() << "send:" << data.toHex();
-        }
+        if(i == 2)
+            continue;
+        enqueueMessage(i, data);
+        qDebug() << "send:" << data.toHex();
     }
-    else
+
+    QThread::msleep(300);//100ms
+
+    //设置行程
+    for (quint8 i = 0; i <= 5; i++)
     {
-        //设置下限
+        if(i == 1)
+            continue;
         QByteArray data;
-        data.append(0xB9);
-        for (quint8 i = 1; i <= 6; i++)
+        data.append(0xAC);  // 命令字
+
+        uint32_t value;
+        if(ui->checkBox_ant->isChecked())
         {
-            if(i == 2)
-                continue;
-            enqueueMessage(i, data);
-            qDebug() << "send:" << data.toHex();
+            value = travel_ant[i].S_exp;
+        }
+        else
+        {
+            switch (ui->Reduction_ratio_comboBox->currentIndex())
+            {
+                case 0:
+                    value = travel[i].S_exp;
+                    break;
+                case 1:
+                    value = travel2[i].S_exp;
+                    break;
+                default:
+                    break;
+            }
         }
 
-        QThread::msleep(300);//100ms
+        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
 
-        //设置行程
-        for (quint8 i = 0; i <= 5; i++)
-        {
-            if(i == 1)
-                continue;
-            QByteArray data;
-            data.append(0xAC);  // 命令字
-
-            // 直接内存拷贝，保持原始字节顺序
-            uint32_t value = travel[i].S_exp;
-            data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-            qDebug() << "travel[" << i << "].S_exp =" << travel[i].S_exp;
-            enqueueMessage(i + 1, data);
-            qDebug() << "send:" << data.toHex();
-        }
+        enqueueMessage(i + 1, data);
+        qDebug() << "send:" << data.toHex();
     }
 }
 
@@ -1434,229 +1599,164 @@ void MainWindow::on_btnBack_1_clicked()
 {
     int16_t back_diff = 0;
     QString message;
-    if(ui->checkBox_ant->isChecked())
+    if(ui->leftHandCheckBox->isChecked())
     {
-        if(ui->leftHandCheckBox->isChecked())
+        // 打印结果
+        //qDebug() << "Data:" << data.toHex().toUpper();
+        for(int id = 2;id > 0;id--)
         {
-            // 打印结果
-            //qDebug() << "Data:" << data.toHex().toUpper();
-            for(int id = 2;id > 0;id--)
-            {
-                QByteArray data;
-                //cmd
-                data.append(0xAA);
+            QByteArray data;
+            //cmd
+            data.append(0xAA);
 
-                //位置
-                if(id == 2)
+            //位置
+            if(id == 2)
+            {
+                if(ui->checkBox_ant->isChecked())
                 {
                     back_diff = travel_ant[1].P_real - travel_ant[1].P_exp;
-                    if(ui->rubberCheckBox->isChecked())
-                    {
-                        back_diff += 400;
-                    }
-                    if(back_diff < 0)
-                        back_diff = 0;
-                    message += QString("[%1] 电机位置： %2\n")
-                                     .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                                     .arg(QString::number(back_diff));
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                    qDebug() << "back_diff:" << back_diff<< "P_real:" << travel_ant[1].P_real<< "P_exp:" << travel_ant[1].P_exp;
                 }
                 else
                 {
-                    //位置
-                    back_diff = 0x00;
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
+                    switch (ui->Reduction_ratio_comboBox->currentIndex())
+                    {
+                        case 0:
+                            back_diff = travel[1].P_real - travel[1].P_exp;
+                            break;
+                        case 1:
+                            back_diff = travel2[1].P_real - travel2[1].P_exp;
+                            break;
+                        default:
+                            break;
+                    }
                 }
-                //速度
-                data.append(0xD0);
-                data.append(0x07);
-                //电流
-                data.append(0x08);
-                data.append(0x3E);
-
-                enqueueMessage(id, data);
-                //QThread::msleep(1000);
+                if(ui->rubberCheckBox->isChecked())
+                {
+                    back_diff += 400;
+                }
+                if(back_diff < 0)
+                    back_diff = 0;
+                message += QString("[%1] 电机位置： %2\n")
+                                 .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
+                                 .arg(QString::number(back_diff));
+                data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
             }
-        }
-        else if(ui->rightHandCheckBox->isChecked())
-        {
-            // 打印结果
-            //qDebug() << "Data:" << data.toHex().toUpper();
-            for(int id = 2;id > 0;id--)
+            else
             {
-                QByteArray data;
-                //cmd
-                data.append(0xAA);
-
                 //位置
-                if(id == 2)
-                {
-                    back_diff = travel_ant[1].P_real - 1300;
-                    if(ui->rubberCheckBox->isChecked())
-                    {
-                        back_diff += 400;
-                    }
-                    if(back_diff < 0)
-                        back_diff = 0;
-                    message += QString("[%1] 电机位置： %2\n")
-                                     .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                                     .arg(QString::number(back_diff));
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                    qDebug() << "back_diff:" << back_diff<< "P_real:" << travel_ant[1].P_real<< "P_exp:1300";
-                }
-                else
-                {
-                    //位置
-                    back_diff = 0x00;
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                }
-                //速度
-                data.append(0xD0);
-                data.append(0x07);
-                //电流
-                data.append(0x08);
-                data.append(0x3E);
-
-                enqueueMessage(id, data);
-                QThread::msleep(1000);
+                back_diff = 0x00;
+                data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
             }
+            //速度
+            data.append(0xD0);
+            data.append(0x07);
+            //电流
+            data.append(0x08);
+            data.append(0x3E);
+
+            enqueueMessage(id, data);
+            //QThread::msleep(1000);
         }
     }
-    else
+    else if(ui->rightHandCheckBox->isChecked())
     {
-        if(ui->leftHandCheckBox->isChecked())
+        // 打印结果
+        //qDebug() << "Data:" << data.toHex().toUpper();
+        for(int id = 2;id > 0;id--)
         {
-            // 打印结果
-            //qDebug() << "Data:" << data.toHex().toUpper();
-            for(int id = 2;id > 0;id--)
-            {
-                QByteArray data;
-                //cmd
-                data.append(0xAA);
+            QByteArray data;
+            //cmd
+            data.append(0xAA);
 
-                //位置
-                if(id == 2)
+            //位置
+            if(id == 2)
+            {
+                if(ui->checkBox_ant->isChecked())
                 {
-                    back_diff = travel[1].P_real - travel[1].P_exp;
-                    if(ui->rubberCheckBox->isChecked())
-                    {
-                        back_diff += 400;
-                    }
-                    if(back_diff < 0)
-                        back_diff = 0;
-                    message += QString("[%1] 电机位置： %2\n")
-                                     .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                                     .arg(QString::number(back_diff));
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                    qDebug() << "back_diff:" << back_diff<< "P_real:" << travel[1].P_real<< "P_exp:" << travel[1].P_exp;
+                    back_diff = travel_ant[1].P_real - 1300;
                 }
                 else
                 {
-                    //位置
-                    back_diff = 0x00;
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                }
-                //速度
-                data.append(0xD0);
-                data.append(0x07);
-                //电流
-                data.append(0x08);
-                data.append(0x3E);
-
-                enqueueMessage(id, data);
-                //QThread::msleep(1000);
-            }
-        }
-        else if(ui->rightHandCheckBox->isChecked())
-        {
-            // 打印结果
-            //qDebug() << "Data:" << data.toHex().toUpper();
-            for(int id = 2;id > 0;id--)
-            {
-                QByteArray data;
-                //cmd
-                data.append(0xAA);
-
-                //位置
-                if(id == 2)
-                {
-                    back_diff = travel[1].P_real - 1200;
-                    if(ui->rubberCheckBox->isChecked())
+                    switch (ui->Reduction_ratio_comboBox->currentIndex())
                     {
-                        back_diff += 400;
+                        case 0:
+                            back_diff = travel[1].P_real - 1300;
+                            break;
+                        case 1:
+                            back_diff = travel2[1].P_real - 1300;
+                            break;
+                        default:
+                            break;
                     }
-                    if(back_diff < 0)
-                        back_diff = 0;
-                    message += QString("[%1] 电机位置： %2\n")
-                                     .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
-                                     .arg(QString::number(back_diff));
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
-                    qDebug() << "back_diff:" << back_diff<< "P_real:" << travel[1].P_real<< "P_exp:1200";
                 }
-                else
+                if(ui->rubberCheckBox->isChecked())
                 {
-                    //位置
-                    back_diff = 0x00;
-                    data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
+                    back_diff += 400;
                 }
-                //速度
-                data.append(0xD0);
-                data.append(0x07);
-                //电流
-                data.append(0x08);
-                data.append(0x3E);
-
-                enqueueMessage(id, data);
-                QThread::msleep(1000);
+                if(back_diff < 0)
+                    back_diff = 0;
+                message += QString("[%1] 电机位置： %2\n")
+                                 .arg(QDateTime::currentDateTime().toString("hh:mm:ss"))
+                                 .arg(QString::number(back_diff));
+                data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
+                qDebug() << "back_diff:" << back_diff<< "P_real:" << travel_ant[1].P_real<< "P_exp:1300";
             }
-        }
+            else
+            {
+                //位置
+                back_diff = 0x00;
+                data.append(reinterpret_cast<const char*>(&back_diff), sizeof(back_diff));
+            }
+            //速度
+            data.append(0xD0);
+            data.append(0x07);
+            //电流
+            data.append(0x08);
+            data.append(0x3E);
 
+            enqueueMessage(id, data);
+            QThread::msleep(1000);
+        }
     }
     PrintLog(message);
 }
 
 void MainWindow::on_btnSetLow_1_clicked()
 {
+    //设置下限
+    QByteArray data;
+    data.append(0xB9);
+    enqueueMessage(2, data);
+
+
+    QThread::msleep(100);//100ms
+
+    //设置行程
+    data.clear();
+    data.append(0xAC);  // 命令字
+
+    uint32_t value;
     if(ui->checkBox_ant->isChecked())
     {
-        //设置下限
-        QByteArray data;
-        data.append(0xB9);
-        enqueueMessage(2, data);
-
-
-        QThread::msleep(100);//100ms
-
-        //设置行程
-        data.clear();
-        data.append(0xAC);  // 命令字
-        // 直接内存拷贝，保持原始字节顺序
-        uint32_t value = travel_ant[1].S_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-        qDebug() << "travel_ant[1].S_exp =" << travel_ant[1].S_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
+        value = travel_ant[1].S_exp;
     }
     else
     {
-        //设置下限
-        QByteArray data;
-        data.append(0xB9);
-        enqueueMessage(2, data);
-
-        QThread::msleep(100);//100ms
-
-        //设置行程
-        data.clear();
-        data.append(0xAC);  // 命令字
-        // 直接内存拷贝，保持原始字节顺序
-        uint32_t value = travel[1].S_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-        qDebug() << "travel[1].S_exp =" << travel[1].S_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
+        switch (ui->Reduction_ratio_comboBox->currentIndex())
+        {
+            case 0:
+                value = travel[1].S_exp;
+                break;
+            case 1:
+                value = travel2[1].S_exp;
+                break;
+            default:
+                break;
+        }
     }
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    enqueueMessage(2, data);
+    qDebug() << "send:" << data.toHex();
 }
 
 void MainWindow::setupInitialValues()
@@ -1768,6 +1868,7 @@ QString MainWindow::getModbusErrorDescription(quint8 errorCode)
 
 void MainWindow::parse12ChannelPressureData(const ModbusResponse &response)
 {
+    double curValue = 0;
     if (response.functionCode != MODBUS_READ_HOLDING_REGISTERS) {
             return;
         }
@@ -1816,8 +1917,9 @@ void MainWindow::parse12ChannelPressureData(const ModbusResponse &response)
                 valueStr = "SPECIAL";
             } else {
                 status = "正常数据";
-                valueStr = QString::number(value);
-                BSQJNData[channel] = value;
+                curValue = (value / 10.0) * 9.80665;
+                valueStr = QString::number(curValue);
+                BSQJNData[channel] = curValue;
             }
 
             analysis += QString("  通道%1: %2 %3\n")
@@ -1826,8 +1928,10 @@ void MainWindow::parse12ChannelPressureData(const ModbusResponse &response)
                        //.arg(unsignedValue, 8, 16, QLatin1Char('0'))
                        .arg(status);
 
+//            qDebug() << "压力通道" << channel << " 原始值：" << value << "-：" << status;
+//            qDebug() << "压力通道" << channel << " 当前值：" << curValue << "-：" << status;
             // 更新UI显示
-            updatePressureDisplay(channel + 1, value, status);
+            updatePressureDisplay(channel + 1, curValue, status);
         }
 
         //appendLog(analysis);
@@ -1836,7 +1940,7 @@ void MainWindow::parse12ChannelPressureData(const ModbusResponse &response)
         //statusBar()->showMessage(QString("12通道压力数据已更新"), 3000);
 }
 
-void MainWindow::updatePressureDisplay(int channel, qint32 value, const QString &status)
+void MainWindow::updatePressureDisplay(int channel, double value, const QString &status)
 {
     switch (channel)
     {
@@ -2148,6 +2252,34 @@ void MainWindow::sendTimerData()
     }
 }
 
+// 开始定时发送
+void MainWindow::startTimerFdata()
+{
+    m_FdataTimer->setInterval(100);
+
+    m_FdataTimer->start();
+}
+
+// 停止定时发送
+void MainWindow::stopTimerFdata()
+{
+    m_FdataTimer->stop();
+}
+
+// 定时发送数据
+void MainWindow::sendTimerFData()
+{
+    //设置主动上报
+    QByteArray data;
+    data.append(0xB6);
+    uint16_t value = 0x00;
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+    for (quint8 i = 1; i <= 6; i++)
+    {
+        enqueueMessage(i, data);
+    }
+}
+
 void MainWindow::on_btnGetBSQJNData_clicked(bool checked)
 {
     if (!m_modbus->isConnected())
@@ -2195,39 +2327,40 @@ void MainWindow::on_zeroCalibrationbtn_clicked()
 
 void MainWindow::on_repotFeelingrbtn_clicked()
 {
-    //设置主动上报
-    QByteArray data;
-    data.append(0xEE);
-    uint16_t value = 0xC8;
-    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-    for (quint8 i = 1; i <= 6; i++)
-    {
-        enqueueMessage(i, data);
-    }
+//    //设置主动上报
+//    QByteArray data;
+//    data.append(0xEE);
+//    uint16_t value = 0xC8;
+//    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+//    for (quint8 i = 1; i <= 6; i++)
+//    {
+//        enqueueMessage(i, data);
+//    }
+    startTimerFdata();
 
 }
 
 
 void MainWindow::on_tab2Executebtn_clicked()
 {
+    // 验证CAN ID
     bool ok;
-    quint32 currentTextHex = ui->tab2ModecomboBox->currentText().toUInt(&ok, 16);
-    //qDebug() << "currentTextHex:" << currentTextHex;
-
-    if (!ok) {
-        qDebug() << "Invalid hex value in tab2ModecomboBox";
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
         return;
     }
-
+    // 获取电流
     int electricity_num = ui->tab2EleEdit->text().toInt();
-    //qDebug() << "electricity_num:" << electricity_num;
+
     // 将32位的currentTextHex分解为两个16位的数据
     quint8 elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
     quint8 elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
 
     QByteArray data;
     //cmd
-    data.append(currentTextHex);
+    data.append(0xaa);
     //位置
     data.append(0xFF);
     data.append(0x0F);
@@ -2239,88 +2372,98 @@ void MainWindow::on_tab2Executebtn_clicked()
     data.append(elenum_highByte);
 
     // 打印结果
-    //qDebug() << "Data:" << data.toHex().toUpper();
-    for (quint8 id = 2; id <= 6; id++)
-    {
-        enqueueMessage(id, data);
-    }
+    enqueueMessage(id, data);
 }
 
 void MainWindow::on_tab2Resetbtn_clicked()
 {
-    on_btnRestoration_clicked();
+    // 验证CAN ID
+    bool ok;
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
+        return;
+    }
+    // 获取电流
+    int electricity_num = ui->tab2EleEdit->text().toInt();
+
+    // 将32位的currentTextHex分解为两个16位的数据
+    quint8 elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
+    quint8 elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
+
+    QByteArray data;
+    //cmd
+    data.append(0xaa);
+    //位置
+    data.append(static_cast<char>(0x00));
+    data.append(static_cast<char>(0x00));
+    //速度
+    data.append(0xD0);
+    data.append(0x07);
+    //电流
+    data.append(elenum_lowByte);
+    data.append(elenum_highByte);
+
+    // 打印结果
+    enqueueMessage(id, data);
 }
 
 void MainWindow::on_stopRepotFeelingrbtn_clicked()
 {
-    //设置主动上报
-    QByteArray data;
-    data.append(0xEE);
-    uint16_t value = 0x00;
-    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-    for (quint8 i = 1; i <= 6; i++)
-    {
-        enqueueMessage(i, data);
-    }
+//    //设置主动上报
+//    QByteArray data;
+//    data.append(0xEE);
+//    uint16_t value = 0x00;
+//    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+//    for (quint8 i = 1; i <= 6; i++)
+//    {
+//        enqueueMessage(i, data);
+//    }
+    stopTimerFdata();
 }
 
 void MainWindow::on_btnSetTrabel1_clicked()
 {
+    QByteArray data;
+    data.append(0xB1);  // 命令字
+
+    // 直接内存拷贝，保持原始字节顺序
+    uint32_t value = travel_ant[1].L_exp;
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+
+    qDebug() << "travel_ant[" << 1 << "].L_exp =" << travel_ant[1].L_exp;
+    enqueueMessage(2, data);
+    qDebug() << "send:" << data.toHex();
+
+    QThread::msleep(100);//100ms
+
+    data.clear();
+    data.append(0xAC);  // 命令字
+
     if(ui->checkBox_ant->isChecked())
     {
-
-        QByteArray data;
-        data.append(0xB1);  // 命令字
-
-        // 直接内存拷贝，保持原始字节顺序
-        uint32_t value = travel_ant[1].L_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-        qDebug() << "travel_ant[" << 1 << "].L_exp =" << travel_ant[1].L_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
-
-        QThread::msleep(100);//100ms
-
-        data.clear();
-        data.append(0xAC);  // 命令字
-
-        // 直接内存拷贝，保持原始字节顺序
         value = travel_ant[1].S_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-        qDebug() << "travel_ant[" << 1 << "].S_exp =" << travel_ant[1].S_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
     }
     else
     {
-
-        QByteArray data;
-        data.append(0xB1);  // 命令字
-
-        // 直接内存拷贝，保持原始字节顺序
-        uint32_t value = travel[1].L_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-        qDebug() << "travel[" << 1 << "].L_exp =" << travel[1].L_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
-
-        QThread::msleep(100);//100ms
-
-
-        data.clear();
-        data.append(0xAC);  // 命令字
-
-        // 直接内存拷贝，保持原始字节顺序
-        value = travel[1].S_exp;
-        data.append(reinterpret_cast<const char*>(&value), sizeof(value));
-
-        qDebug() << "travel[" << 1 << "].S_exp =" << travel[1].S_exp;
-        enqueueMessage(2, data);
-        qDebug() << "send:" << data.toHex();
+        switch (ui->Reduction_ratio_comboBox->currentIndex())
+        {
+            case 0:
+                value = travel[1].S_exp;
+                break;
+            case 1:
+                value = travel2[1].S_exp;
+                break;
+            default:
+                break;
+        }
     }
+
+    data.append(reinterpret_cast<const char*>(&value), sizeof(value));
+
+    enqueueMessage(2, data);
+    qDebug() << "send:" << data.toHex();
 }
 
 QString getDateTimeComponents() {
@@ -2617,19 +2760,40 @@ static double polyval(const QVector<double> &coefficients, double x) {
 
 void MainWindow::getPolyfitData()
 {
-    int electricity_num = 0;
+    // 验证CAN ID
+    bool ok;
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
+        return;
+    }
+
+    // 获取电流
+    int electricity_num = ui->tab2EleEdit->text().toInt();
+
+    // 将32位的currentTextHex分解为两个16位的数据
     quint8 elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
     quint8 elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
-//    quint8 elenum_lowByte = 0x00;  // 最低字节
-//    quint8 elenum_highByte = 0x96; //150 次低字节
+
     QByteArray data;
     //cmd
     data.append(0xAA);
-    if(executeCount % 2 == 0)
+    if(executeCount % 2 != 0)
     {
+        int electricity = 2000;
         //位置
         data.append(static_cast<char>(0x00));
         data.append(static_cast<char>(0x00));
+        //速度
+        data.append(0xD0);
+        data.append(0x07);
+
+        elenum_lowByte = static_cast<quint8>(electricity & 0xFF);         // 最低字节
+        elenum_highByte = static_cast<quint8>((electricity >> 8) & 0xFF); // 次低字节
+        //电流
+        data[5] = elenum_lowByte;
+        data[6] = elenum_highByte;
         updataFvalData();
     }
     else
@@ -2637,26 +2801,22 @@ void MainWindow::getPolyfitData()
         //位置
         data.append(0xFF);
         data.append(0x0F);
+        //速度
+        data.append(0xD0);
+        data.append(0x07);
+
+
+        int electricity_addnum = ui->EleAddEdit->text().toInt();
+        electricity_num += (executeCount/2) * electricity_addnum;
+        elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
+        elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
+        //电流
+        data[5] = elenum_lowByte;
+        data[6] = elenum_highByte;
     }
-
-    //速度
-    data.append(0xD0);
-    data.append(0x07);
-    //电流
-    data.append(elenum_lowByte);
-    data.append(elenum_highByte);
-
-    electricity_num += executeCount * 150;
-    elenum_lowByte = static_cast<quint8>(electricity_num & 0xFF);         // 最低字节
-    elenum_highByte = static_cast<quint8>((electricity_num >> 8) & 0xFF); // 次低字节
-    data[5] = elenum_lowByte;
-    data[6] = elenum_highByte;
 
     qDebug() << "Data:" << data.toHex().toUpper();
-    for (quint8 id = 2; id <= 6; id++)
-    {
-        enqueueMessage(id, data);
-    }
+    enqueueMessage(id, data);
 }
 
 void MainWindow::onFTimerTimeout()
@@ -2667,8 +2827,98 @@ void MainWindow::onFTimerTimeout()
     getPolyfitData();
 
     qDebug() << "已执行次数:" << executeCount;
+    bool ok;
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
+        return;
+    }
+    QStringList strListadc;
+    QStringList strListfval;
+
 
     if (executeCount >= timerMaxCount) {
+
+        if(id == 2)
+        {
+            for (double val : fval1) {
+                strListfval << QString::number(val, 'f', 0); // 'f', 2 表示保留两位小数
+            }
+            for (double val : adc1) {
+                strListadc << QString::number(val, 'f', 4); // 'f', 2 表示保留两位小数
+            }
+            PrintLog2("adc1 内容: " + strListadc.join(", "));
+            PrintLog2("fval1 内容: " + strListfval.join(", "));
+        }
+        else if(id == 3)
+        {
+            for (double val : fval2) {
+                strListfval << QString::number(val, 'f', 0); // 'f', 2 表示保留两位小数
+            }
+            for (double val : adc2) {
+                strListadc << QString::number(val, 'f', 4); // 'f', 2 表示保留两位小数
+            }
+            PrintLog2("adc2 内容: " + strListadc.join(", "));
+            PrintLog2("fval2 内容: " + strListfval.join(", "));
+        }
+        else if(id == 4)
+        {
+            for (double val : fval3) {
+                strListfval << QString::number(val, 'f', 0); // 'f', 2 表示保留两位小数
+            }
+            for (double val : adc3) {
+                strListadc << QString::number(val, 'f', 4); // 'f', 2 表示保留两位小数
+            }
+            PrintLog2("adc3 内容: " + strListadc.join(", "));
+            PrintLog2("fval3 内容: " + strListfval.join(", "));
+        }
+        else if(id == 5)
+        {
+            for (double val : fval4) {
+                strListfval << QString::number(val, 'f', 0); // 'f', 2 表示保留两位小数
+            }
+            for (double val : adc4) {
+                strListadc << QString::number(val, 'f', 4); // 'f', 2 表示保留两位小数
+            }
+            PrintLog2("adc4 内容: " + strListadc.join(", "));
+            PrintLog2("fval4 内容: " + strListfval.join(", "));
+        }
+        else if(id == 6)
+        {
+            for (double val : fval5) {
+                strListfval << QString::number(val, 'f', 0); // 'f', 2 表示保留两位小数
+            }
+            for (double val : adc5) {
+                strListadc << QString::number(val, 'f', 4); // 'f', 2 表示保留两位小数
+            }
+            PrintLog2("adc5 内容: " + strListadc.join(", "));
+            PrintLog2("fval5 内容: " + strListfval.join(", "));
+        }
+
+        QByteArray data;
+        //cmd
+        data.append(0xAA);
+        //位置
+        data.append(static_cast<char>(0x00));
+        data.append(static_cast<char>(0x00));
+        //速度
+        data.append(0xD0);
+        data.append(0x07);
+        //电流
+        data.append(0x08);
+        data.append(0x3E);
+
+        // 打印结果
+        qDebug() << "Data:" << data.toHex().toUpper();
+        enqueueMessage(2, data);
+        QThread::msleep(300);
+        for (quint8 id = 1; id <= 6; id++)
+        {
+            if(id == 2)
+                continue;
+            enqueueMessage(id, data);
+        }
         F_timer->stop();
         qDebug() << "定时执行完成，共执行" << timerMaxCount << "次";
         // 可选：删除计时器
@@ -2680,41 +2930,41 @@ void MainWindow::showCoefficientData(int id)
 {
     if((id == 0)||(id == 1)||(id == 2))
     {
-        ui->coeffEdit11->setText(QString::number(Coefficient.coefficient1[0]));
-        ui->coeffEdit12->setText(QString::number(Coefficient.coefficient1[1]));
-        ui->coeffEdit13->setText(QString::number(Coefficient.coefficient1[2]));
-        ui->coeffEdit14->setText(QString::number(Coefficient.coefficient1[3]));
+        ui->coeffEdit11->setText(QString::number(Coefficient.coefficient1[3]));
+        ui->coeffEdit12->setText(QString::number(Coefficient.coefficient1[2]));
+        ui->coeffEdit13->setText(QString::number(Coefficient.coefficient1[1]));
+        ui->coeffEdit14->setText(QString::number(Coefficient.coefficient1[0]));
     }
     if((id == 0)||(id == 3))
     {
-        ui->coeffEdit21->setText(QString::number(Coefficient.coefficient2[0]));
-        ui->coeffEdit22->setText(QString::number(Coefficient.coefficient2[1]));
-        ui->coeffEdit23->setText(QString::number(Coefficient.coefficient2[2]));
-        ui->coeffEdit24->setText(QString::number(Coefficient.coefficient2[3]));
+        ui->coeffEdit21->setText(QString::number(Coefficient.coefficient2[3]));
+        ui->coeffEdit22->setText(QString::number(Coefficient.coefficient2[2]));
+        ui->coeffEdit23->setText(QString::number(Coefficient.coefficient2[1]));
+        ui->coeffEdit24->setText(QString::number(Coefficient.coefficient2[0]));
     }
 
     if((id == 0)||(id == 4))
     {
-        ui->coeffEdit31->setText(QString::number(Coefficient.coefficient3[0]));
-        ui->coeffEdit32->setText(QString::number(Coefficient.coefficient3[1]));
-        ui->coeffEdit33->setText(QString::number(Coefficient.coefficient3[2]));
-        ui->coeffEdit34->setText(QString::number(Coefficient.coefficient3[3]));
+        ui->coeffEdit31->setText(QString::number(Coefficient.coefficient3[3]));
+        ui->coeffEdit32->setText(QString::number(Coefficient.coefficient3[2]));
+        ui->coeffEdit33->setText(QString::number(Coefficient.coefficient3[1]));
+        ui->coeffEdit34->setText(QString::number(Coefficient.coefficient3[0]));
     }
 
     if((id == 0)||(id == 5))
     {
-        ui->coeffEdit41->setText(QString::number(Coefficient.coefficient4[0]));
-        ui->coeffEdit42->setText(QString::number(Coefficient.coefficient4[1]));
-        ui->coeffEdit43->setText(QString::number(Coefficient.coefficient4[2]));
-        ui->coeffEdit44->setText(QString::number(Coefficient.coefficient4[3]));
+        ui->coeffEdit41->setText(QString::number(Coefficient.coefficient4[3]));
+        ui->coeffEdit42->setText(QString::number(Coefficient.coefficient4[2]));
+        ui->coeffEdit43->setText(QString::number(Coefficient.coefficient4[1]));
+        ui->coeffEdit44->setText(QString::number(Coefficient.coefficient4[0]));
     }
 
     if((id == 0)||(id == 6))
     {
-        ui->coeffEdit51->setText(QString::number(Coefficient.coefficient5[0]));
-        ui->coeffEdit52->setText(QString::number(Coefficient.coefficient5[1]));
-        ui->coeffEdit53->setText(QString::number(Coefficient.coefficient5[2]));
-        ui->coeffEdit54->setText(QString::number(Coefficient.coefficient5[3]));
+        ui->coeffEdit51->setText(QString::number(Coefficient.coefficient5[3]));
+        ui->coeffEdit52->setText(QString::number(Coefficient.coefficient5[2]));
+        ui->coeffEdit53->setText(QString::number(Coefficient.coefficient5[1]));
+        ui->coeffEdit54->setText(QString::number(Coefficient.coefficient5[0]));
     }
 }
 
@@ -2753,7 +3003,7 @@ void MainWindow::on_executebtn_clicked()
     for(int id = 0;id < 5;id++)
     {
         // 多项式拟合
-        QVector<double> coefficients = polyfit(arrayOfadc[id], arrayOffval[id], degree);
+        QVector<double> coefficients = polyfit(arrayOffval[id] , arrayOfadc[id] , degree);
         qDebug() << "arrayOfadc[" << id << "]: " << arrayOfadc[id]<<"arrayOffval[" << id << "]: " << arrayOffval[id];
         if (coefficients.isEmpty()) {
             qDebug() << "多项式拟合失败!";
@@ -2933,11 +3183,12 @@ void MainWindow::on_writeCoeffbtn1_clicked()
         QByteArray data;
         data.append(0xB3);
         data.append(i);
-        data.append(static_cast<char>((intValue[i] >> 24) & 0xFF));
-        data.append(static_cast<char>((intValue[i] >> 16) & 0xFF));
-        data.append(static_cast<char>((intValue[i] >> 8) & 0xFF));
         data.append(static_cast<char>(intValue[i] & 0xFF));
+        data.append(static_cast<char>((intValue[i] >> 8) & 0xFF));
+        data.append(static_cast<char>((intValue[i] >> 16) & 0xFF));
+        data.append(static_cast<char>((intValue[i] >> 24) & 0xFF));
         enqueueMessage(2,data);
+        enqueueMessage(1,data);
     }
 }
 
@@ -3034,6 +3285,77 @@ void MainWindow::on_writeCoeffbtn5_clicked()
         data.append(static_cast<char>((intValue[i] >> 16) & 0xFF));
         data.append(static_cast<char>((intValue[i] >> 24) & 0xFF));
         enqueueMessage(6,data);
+    }
+}
+
+//保存数据
+void MainWindow::on_saveCoeffbtn_clicked()
+{
+    // 验证CAN ID
+    bool ok;
+    quint32 id = ui->editCanId->text().toUInt(&ok, 16);
+    if (!ok || id > 0x7FF) {
+        QMessageBox::warning(this, "输入错误", "CAN ID必须是0-0x7FF之间的16进制数");
+        ui->editCanId->setFocus();
+        return;
+    }
+
+
+    if(ui->leftHandCheckBox->isChecked())
+    {
+        switch (id)
+        {
+        case 2:
+            fval1.append(FData_t[0].add);
+            adc1.append(BSQJNData[0]);
+            break;
+        case 3:
+            fval2.append(FData_t[2]. add);
+            adc2.append(BSQJNData[1]);
+            break;
+        case 4:
+            fval3.append(FData_t[3]. add);
+            adc3.append(BSQJNData[2]);
+            break;
+        case 5:
+            fval4.append(FData_t[4]. add);
+            adc4.append(BSQJNData[3]);
+            break;
+        case 6:
+            fval5.append(FData_t[5]. add);
+            adc5.append(BSQJNData[4]);
+            break;
+        default:
+            break;
+        }
+    }
+    else if(ui->rightHandCheckBox->isChecked())
+    {
+        switch (id)
+        {
+        case 2:
+            fval1.append(FData_t[0]. add);
+            adc1.append(BSQJNData[5]);
+            break;
+        case 3:
+            fval2.append(FData_t[2]. add);
+            adc2.append(BSQJNData[6]);
+            break;
+        case 4:
+            fval3.append(FData_t[3]. add);
+            adc3.append(BSQJNData[7]);
+            break;
+        case 5:
+            fval4.append(FData_t[4]. add);
+            adc4.append(BSQJNData[8]);
+            break;
+        case 6:
+            fval5.append(FData_t[5]. add);
+            adc5.append(BSQJNData[9]);
+            break;
+        default:
+            break;
+        }
     }
 }
 

@@ -675,6 +675,41 @@ QPushButton:hover {
               </widget>
              </item>
              <item>
+              <widget class="QLabel" name="label_40">
+               <property name="layoutDirection">
+                <enum>Qt::RightToLeft</enum>
+               </property>
+               <property name="text">
+                <string>减速比：</string>
+               </property>
+               <property name="textFormat">
+                <enum>Qt::RichText</enum>
+               </property>
+              </widget>
+             </item>
+             <item>
+              <widget class="QComboBox" name="Reduction_ratio_comboBox">
+               <property name="styleSheet">
+                <string notr="true">QComboBox {
+    border: 1px solid #dcdfe6;  /* 细边框 */
+    border-radius: 4px;         /* 圆角 */
+	padding: 3px 10px;          /* 内边距 */
+    background-color: white;    /* 背景色 */
+}</string>
+               </property>
+               <item>
+                <property name="text">
+                 <string>21.78</string>
+                </property>
+               </item>
+               <item>
+                <property name="text">
+                 <string>6</string>
+                </property>
+               </item>
+              </widget>
+             </item>
+             <item>
               <widget class="QPushButton" name="btnGetTrabel">
                <property name="minimumSize">
                 <size>
@@ -1315,47 +1350,47 @@ QLineEdit:focus, QTextEdit:focus {
         <rect>
          <x>10</x>
          <y>10</y>
-         <width>521</width>
-         <height>25</height>
+         <width>563</width>
+         <height>31</height>
         </rect>
        </property>
        <layout class="QGridLayout" name="gridLayout_10">
-        <item row="0" column="0">
-         <widget class="QPushButton" name="grabbtn">
-          <property name="text">
-           <string>执行抓握</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="1">
-         <widget class="QPushButton" name="executebtn">
-          <property name="text">
-           <string>计算系数</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="2">
-         <widget class="QPushButton" name="repotFeelingrbtn">
-          <property name="text">
-           <string>触觉上报</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="3">
-         <widget class="QPushButton" name="stopRepotFeelingrbtn">
-          <property name="text">
-           <string>停止上报</string>
-          </property>
-         </widget>
-        </item>
-        <item row="0" column="4">
+        <item row="0" column="5">
          <widget class="QPushButton" name="zeroCalibrationbtn">
           <property name="text">
            <string>零点校准</string>
           </property>
          </widget>
         </item>
-        <item row="0" column="5">
+        <item row="0" column="3">
+         <widget class="QPushButton" name="repotFeelingrbtn">
+          <property name="text">
+           <string>触觉上报</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="1">
+         <widget class="QPushButton" name="saveCoeffbtn">
+          <property name="text">
+           <string>保存系数</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="4">
+         <widget class="QPushButton" name="stopRepotFeelingrbtn">
+          <property name="text">
+           <string>停止上报</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="2">
+         <widget class="QPushButton" name="executebtn">
+          <property name="text">
+           <string>计算系数</string>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="6">
          <widget class="QPushButton" name="btnGetBSQJNData">
           <property name="styleSheet">
            <string notr="true"/>
@@ -1365,6 +1400,13 @@ QLineEdit:focus, QTextEdit:focus {
           </property>
           <property name="checkable">
            <bool>true</bool>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="0">
+         <widget class="QPushButton" name="grabbtn">
+          <property name="text">
+           <string>自动抓握</string>
           </property>
          </widget>
         </item>
@@ -1729,19 +1771,16 @@ QLineEdit:focus, QTextEdit:focus {
         </rect>
        </property>
        <layout class="QGridLayout" name="gridLayout_5">
-        <item row="0" column="0">
-         <widget class="QLabel" name="label_24">
+        <item row="0" column="7">
+         <widget class="QPushButton" name="tab2Resetbtn">
           <property name="minimumSize">
            <size>
-            <width>60</width>
+            <width>80</width>
             <height>0</height>
            </size>
           </property>
           <property name="text">
-           <string>模式：</string>
-          </property>
-          <property name="alignment">
-           <set>Qt::AlignCenter</set>
+           <string>初始位置</string>
           </property>
          </widget>
         </item>
@@ -1773,22 +1812,6 @@ QLineEdit:focus, QTextEdit:focus {
           </item>
          </widget>
         </item>
-        <item row="0" column="2">
-         <widget class="QLabel" name="label_25">
-          <property name="minimumSize">
-           <size>
-            <width>60</width>
-            <height>0</height>
-           </size>
-          </property>
-          <property name="text">
-           <string>电流：</string>
-          </property>
-          <property name="alignment">
-           <set>Qt::AlignCenter</set>
-          </property>
-         </widget>
-        </item>
         <item row="0" column="3">
          <widget class="QLineEdit" name="tab2EleEdit">
           <property name="styleSheet">
@@ -1807,7 +1830,39 @@ QLineEdit:focus, QTextEdit:focus {
           </property>
          </widget>
         </item>
-        <item row="0" column="4">
+        <item row="0" column="0">
+         <widget class="QLabel" name="label_24">
+          <property name="minimumSize">
+           <size>
+            <width>60</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>模式：</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="2">
+         <widget class="QLabel" name="label_25">
+          <property name="minimumSize">
+           <size>
+            <width>60</width>
+            <height>0</height>
+           </size>
+          </property>
+          <property name="text">
+           <string>电流：</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="6">
          <widget class="QPushButton" name="tab2Executebtn">
           <property name="minimumSize">
            <size>
@@ -1816,20 +1871,41 @@ QLineEdit:focus, QTextEdit:focus {
            </size>
           </property>
           <property name="text">
-           <string>执行</string>
+           <string>极限位置</string>
           </property>
          </widget>
         </item>
-        <item row="0" column="5">
-         <widget class="QPushButton" name="tab2Resetbtn">
+        <item row="0" column="4">
+         <widget class="QLabel" name="label_39">
           <property name="minimumSize">
            <size>
-            <width>80</width>
+            <width>60</width>
             <height>0</height>
            </size>
           </property>
           <property name="text">
-           <string>复位</string>
+           <string>增量：</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item row="0" column="5">
+         <widget class="QLineEdit" name="EleAddEdit">
+          <property name="styleSheet">
+           <string notr="true">QLineEdit, QTextEdit, QComboBox {
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    padding: 4px 8px;
+}
+
+QLineEdit:focus, QTextEdit:focus {
+    border-color: #409eff;
+}</string>
+          </property>
+          <property name="text">
+           <string>150</string>
           </property>
          </widget>
         </item>
